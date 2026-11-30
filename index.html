@@ -11,6 +11,8 @@
     <!-- jsPDF & AutoTable CDN para exportación a PDF -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.31/jspdf.plugin.autotable.min.js"></script>
+    <!-- Supabase CDN (Preparado para la base de datos) -->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <!-- Manifest & Dynamic Favicon for PWA -->
     <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232563eb'/><text x='50' y='65' font-size='45' font-weight='bold' text-anchor='middle' fill='white' font-family='sans-serif'>24h</text></svg>">
     <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%232563eb'/><text x='50' y='65' font-size='45' font-weight='bold' text-anchor='middle' fill='white' font-family='sans-serif'>24h</text></svg>">
@@ -165,6 +167,33 @@
         </div>
     </div>
 
+    <!-- Modal Notificación WhatsApp -->
+    <div id="modalWhatsApp" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4 text-center">
+            <div class="w-12 h-12 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto">
+                <i data-lucide="check-circle-2" class="w-7 h-7"></i>
+            </div>
+            <div>
+                <h3 class="font-bold text-slate-800 text-base">¡Solicitud Registrada!</h3>
+                <p class="text-xs text-slate-500 mt-1">¿Deseas enviar un aviso rápido por WhatsApp?</p>
+            </div>
+            
+            <div class="space-y-2 pt-2">
+                <button onclick="enviarAvisoWhatsApp('companero')" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-sm transition">
+                    <i data-lucide="message-square" class="w-4 h-4"></i>
+                    <span>Avisar al Compañero por WhatsApp</span>
+                </button>
+                <button onclick="enviarAvisoWhatsApp('admin')" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-sm transition">
+                    <i data-lucide="shield-alert" class="w-4 h-4"></i>
+                    <span>Notificar al Administrador por WhatsApp</span>
+                </button>
+                <button onclick="cerrarModal('modalWhatsApp')" class="w-full py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium text-xs">
+                    Cerrar (No avisar)
+                </button>
+            </div>
+        </div>
+    </div>
+
     <!-- Modal Ajuste de Excepción (Admin) -->
     <div id="modalExcepcion" class="hidden fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4">
         <div class="bg-white rounded-2xl max-w-sm w-full p-5 shadow-xl space-y-4">
@@ -210,9 +239,10 @@
         // Estado de la Aplicación
         let state = {
             fechaActual: new Date(),
-            usuarioActualId: 1, // Default: Ana Gómez
+            usuarioActualId: 1, // Default: Alberto Mambrilla
             excepciones: {},
-            solicitudes: []
+            solicitudes: [],
+            solicitudReciente: null
         };
 
         // Cargar Datos de LocalStorage
@@ -531,9 +561,32 @@
             };
 
             state.solicitudes.push(nuevaSol);
+            state.solicitudReciente = nuevaSol;
             guardarEstado();
             cerrarModal('modalSolicitud');
             renderizarApp();
+
+            // Abrir modal de confirmación con opciones de WhatsApp
+            document.getElementById('modalWhatsApp')?.classList.remove('hidden');
+        }
+
+        function enviarAvisoWhatsApp(destinatario) {
+            if (!state.solicitudReciente) return;
+
+            const sol = state.solicitudReciente;
+            const empOrigen = CONFIG.empleados.find(e => e.id === sol.origenId);
+            const empDestino = CONFIG.empleados.find(e => e.id === sol.destinoId);
+
+            let texto = "";
+            if (destinatario === 'companero') {
+                texto = `Hola ${empDestino?.nombre}, te he solicitado una permuta en la App de Guardias: cambiar mi turno del ${formatearFechaLarga(sol.fechaOrigen)} por el tuyo del ${formatearFechaLarga(sol.fechaDestino)}. ¡Entra en la App para confirmarlo!`;
+            } else {
+                texto = `Hola Administrador, ${empOrigen?.nombre} ha solicitado una permuta con ${empDestino?.nombre} (${formatearFechaCorta(sol.fechaOrigen)} <-> ${formatearFechaCorta(sol.fechaDestino)}). Pendiente de revisión.`;
+            }
+
+            const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+            window.open(url, '_blank');
+            cerrarModal('modalWhatsApp');
         }
 
         function responderSolicitud(idSol, aprobar) {
