@@ -179,16 +179,16 @@
             </div>
             
             <div class="space-y-2 pt-2">
-                <button onclick="enviarAvisoWhatsApp('companero')" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-sm transition">
+                <button id="btnWpCompanero" onclick="enviarAvisoWhatsApp('companero')" class="w-full py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-sm transition">
                     <i data-lucide="message-square" class="w-4 h-4"></i>
-                    <span>Avisar al Compañero por WhatsApp</span>
+                    <span id="txtWpCompanero">Avisar al Compañero por WhatsApp</span>
                 </button>
-                <button onclick="enviarAvisoWhatsApp('admin')" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-sm transition">
+                <button id="btnWpAdmin" onclick="enviarAvisoWhatsApp('admin')" class="w-full py-2.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-xs flex items-center justify-center space-x-2 shadow-sm transition">
                     <i data-lucide="shield-alert" class="w-4 h-4"></i>
-                    <span>Notificar al Administrador por WhatsApp</span>
+                    <span id="txtWpAdmin">Notificar al Administrador por WhatsApp</span>
                 </button>
                 <button onclick="cerrarModal('modalWhatsApp')" class="w-full py-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 font-medium text-xs">
-                    Cerrar (No avisar)
+                    Listo / Cerrar
                 </button>
             </div>
         </div>
@@ -566,8 +566,51 @@
             cerrarModal('modalSolicitud');
             renderizarApp();
 
+            // Resetear estado visual de botones del modal de WhatsApp
+            const txtComp = document.getElementById('txtWpCompanero');
+            const btnComp = document.getElementById('btnWpCompanero');
+            const txtAdm = document.getElementById('txtWpAdmin');
+            const btnAdm = document.getElementById('btnWpAdmin');
+
+            if (txtComp && btnComp) {
+                txtComp.innerText = 'Avisar al Compañero por WhatsApp';
+                btnComp.classList.remove('bg-emerald-800', 'ring-2', 'ring-emerald-300');
+                btnComp.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
+            }
+            if (txtAdm && btnAdm) {
+                txtAdm.innerText = 'Notificar al Administrador por WhatsApp';
+                btnAdm.classList.remove('bg-blue-800', 'ring-2', 'ring-blue-300');
+                btnAdm.classList.add('bg-blue-600', 'hover:bg-blue-700');
+            }
+
             // Abrir modal de confirmación con opciones de WhatsApp
             document.getElementById('modalWhatsApp')?.classList.remove('hidden');
+        }
+
+        function enviarAvisoWhatsApp(destinatario) {
+            if (!state.solicitudReciente) return;
+
+            const sol = state.solicitudReciente;
+            const empOrigen = CONFIG.empleados.find(e => e.id === sol.origenId);
+            const empDestino = CONFIG.empleados.find(e => e.id === sol.destinoId);
+
+            let texto = "";
+            if (destinatario === 'companero') {
+                texto = `Hola ${empDestino?.nombre}, te he solicitado una permuta en la App de Guardias: cambiar mi turno del ${formatearFechaLarga(sol.fechaOrigen)} por el tuyo del ${formatearFechaLarga(sol.fechaDestino)}. ¡Entra en la App para confirmarlo!`;
+                const txtComp = document.getElementById('txtWpCompanero');
+                const btnComp = document.getElementById('btnWpCompanero');
+                if (txtComp) txtComp.innerText = '✓ Compañero avisado (Enviar de nuevo)';
+                if (btnComp) btnComp.classList.add('ring-2', 'ring-emerald-300');
+            } else {
+                texto = `Hola Administrador, ${empOrigen?.nombre} ha solicitado una permuta con ${empDestino?.nombre} (${formatearFechaCorta(sol.fechaOrigen)} <-> ${formatearFechaCorta(sol.fechaDestino)}). Pendiente de revisión.`;
+                const txtAdm = document.getElementById('txtWpAdmin');
+                const btnAdm = document.getElementById('btnWpAdmin');
+                if (txtAdm) txtAdm.innerText = '✓ Admin notificado (Enviar de nuevo)';
+                if (btnAdm) btnAdm.classList.add('ring-2', 'ring-blue-300');
+            }
+
+            const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+            window.open(url, '_blank');
         }
 
         function enviarAvisoWhatsApp(destinatario) {
