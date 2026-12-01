@@ -569,7 +569,7 @@
                 const empNextSolicitante = (fDestinoNext === fOrigen) ? null : obtenerEmpleadoFecha(fDestinoNext);
 
                 if (empPrevSolicitante?.id === state.usuarioActualId || empNextSolicitante?.id === state.usuarioActualId) {
-                    error = `Incompatible: Al asumir la guardia del ${formatearFechaCorta(fDestino)}, haces 24h consecutivas (tienes guardia el día anterior o posterior).`;
+                    error = `Incompatible: Al asumir la guardia del ${formatearFechaCorta(fDestino)}, haces 48h consecutivas (tienes guardia el día anterior o posterior).`;
                 }
 
                 // B) Verificar si el compañero pasaría a trabajar el día anterior o posterior a fOrigen
