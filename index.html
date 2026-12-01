@@ -290,6 +290,13 @@
             return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
         }
 
+        // Obtener fecha anterior y posterior (AAAA-MM-DD)
+        function obtenerFechaRelativa(fechaStr, dias) {
+            const d = parseFechaLocal(fechaStr);
+            d.setDate(d.getDate() + dias);
+            return formatearFecha(d);
+        }
+
         // Cálculo Matemático de Guardia Rotativa
         function obtenerEmpleadoFecha(fechaStr) {
             if (state.excepciones[fechaStr]) {
@@ -513,22 +520,50 @@
             }
 
             let error = null;
+            const miUsuario = CONFIG.empleados.find(e => e.id === state.usuarioActualId);
+            const empSeleccionado = CONFIG.empleados.find(e => e.id === destId);
 
-            // Validar de forma estricta si la fecha elegida como propia realmente es guardia del usuario actual
+            // 1. Validar de forma estricta si la fecha elegida como propia realmente es guardia del usuario actual
             if (fOrigen && state.usuarioActualId !== 'admin') {
                 const empOrigenReal = obtenerEmpleadoFecha(fOrigen);
                 if (empOrigenReal.id !== state.usuarioActualId) {
-                    const miUsuario = CONFIG.empleados.find(e => e.id === state.usuarioActualId);
                     error = `El ${formatearFechaCorta(fOrigen)} no tienes guardia (${miUsuario?.iniciales}). Ese día le corresponde a ${empOrigenReal.nombre} (${empOrigenReal.iniciales}).`;
                 }
             }
 
-            // Validar si la fecha del compañero le pertenece realmente al compañero seleccionado
+            // 2. Validar si la fecha del compañero le pertenece realmente al compañero seleccionado
             if (!error && fDestino && destId) {
                 const empDestinoReal = obtenerEmpleadoFecha(fDestino);
-                const empSeleccionado = CONFIG.empleados.find(e => e.id === destId);
                 if (empDestinoReal.id !== destId) {
                     error = `El ${formatearFechaCorta(fDestino)} no tiene guardia ${empSeleccionado?.nombre} (${empSeleccionado?.iniciales}). Le corresponde a ${empDestinoReal.nombre} (${empDestinoReal.iniciales}).`;
+                }
+            }
+
+            // 3. Validar Descansos / Sin turnos consecutivos (Día anterior o posterior)
+            if (!error && fOrigen && fDestino && destId) {
+                // A) Verificar si el solicitante pasaría a trabajar el día anterior o posterior a fDestino
+                const fDestinoPrev = obtenerFechaRelativa(fDestino, -1);
+                const fDestinoNext = obtenerFechaRelativa(fDestino, 1);
+
+                // Excluimos fOrigen si era su propio día
+                const empPrevSolicitante = (fDestinoPrev === fOrigen) ? null : obtenerEmpleadoFecha(fDestinoPrev);
+                const empNextSolicitante = (fDestinoNext === fOrigen) ? null : obtenerEmpleadoFecha(fDestinoNext);
+
+                if (empPrevSolicitante?.id === state.usuarioActualId || empNextSolicitante?.id === state.usuarioActualId) {
+                    error = `Incompatible: Al asumir la guardia del ${formatearFechaCorta(fDestino)}, haces 24h consecutivas (tienes guardia el día anterior o posterior).`;
+                }
+
+                // B) Verificar si el compañero pasaría a trabajar el día anterior o posterior a fOrigen
+                if (!error) {
+                    const fOrigenPrev = obtenerFechaRelativa(fOrigen, -1);
+                    const fOrigenNext = obtenerFechaRelativa(fOrigen, 1);
+
+                    const empPrevDestino = (fOrigenPrev === fDestino) ? null : obtenerEmpleadoFecha(fOrigenPrev);
+                    const empNextDestino = (fOrigenNext === fDestino) ? null : obtenerEmpleadoFecha(fOrigenNext);
+
+                    if (empPrevDestino?.id === destId || empNextDestino?.id === destId) {
+                        error = `Incompatible: ${empSeleccionado?.nombre} no puede asumir el ${formatearFechaCorta(fOrigen)} porque haría guardias consecutivas (ya tiene turno el día anterior o posterior).`;
+                    }
                 }
             }
 
