@@ -24,6 +24,47 @@
 </head>
 <body class="bg-slate-50 text-slate-800 min-h-screen pb-12">
 
+    <!-- Pantalla de Login con PIN -->
+    <div id="pantallaLogin" class="fixed inset-0 bg-slate-900/90 backdrop-blur-md z-50 flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-sm w-full p-6 shadow-2xl space-y-6 text-center border border-slate-100">
+            <div class="w-16 h-16 bg-blue-600 text-white rounded-2xl flex items-center justify-center mx-auto shadow-lg shadow-blue-500/30">
+                <i data-lucide="lock" class="w-8 h-8"></i>
+            </div>
+            <div>
+                <h2 class="text-xl font-black text-slate-800">Acceso a Guardias</h2>
+                <p class="text-xs text-slate-500 mt-1">Selecciona tu usuario e introduce tu PIN</p>
+            </div>
+
+            <form onsubmit="procesarLoginPIN(event)" class="space-y-4 text-left">
+                <div>
+                    <label class="block text-xs font-bold text-slate-700 mb-1.5">Usuario:</label>
+                    <select id="loginUserSelect" onchange="actualizarModoPIN()" class="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs font-bold focus:ring-2 focus:ring-blue-500 focus:bg-white focus:outline-none">
+                        <option value="1">Alberto Mambrilla (AM)</option>
+                        <option value="2">Rubén Arocha (RA)</option>
+                        <option value="3">Román Delgado (RD)</option>
+                        <option value="4">Jesús Arencibia (JA)</option>
+                        <option value="5">Manuel Huerta (MH)</option>
+                        <option value="6">Samuel Díaz (SD)</option>
+                        <option value="admin">⚙️ Administrador</option>
+                    </select>
+                </div>
+
+                <div>
+                    <label id="lblPinAcceso" class="block text-xs font-bold text-slate-700 mb-1.5">PIN de Acceso (4 dígitos):</label>
+                    <input type="password" id="inputPinAcceso" maxlength="4" pattern="[0-9]*" inputmode="numeric" placeholder="••••" class="w-full p-3 text-center tracking-widest text-lg font-mono rounded-xl border border-slate-200 bg-slate-50 focus:ring-2 focus:ring-blue-500 focus:bg-white focus:outline-none" required>
+                </div>
+
+                <div id="errorLoginPIN" class="hidden p-2.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 font-bold text-xs text-center">
+                    PIN incorrecto. Inténtalo de nuevo.
+                </div>
+
+                <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition">
+                    Entrar a la App
+                </button>
+            </form>
+        </div>
+    </div>
+
     <!-- Header / Navbar Principal -->
     <header class="bg-blue-600 text-white shadow-lg sticky top-0 z-40">
         <div class="max-w-4xl mx-auto px-4 py-3 flex items-center justify-between">
@@ -31,21 +72,26 @@
                 <div class="bg-white text-blue-600 p-2 rounded-xl font-black text-xl shadow">24h</div>
                 <div>
                     <h1 class="font-bold text-lg leading-tight">Guardias de 24h</h1>
-                    <p class="text-xs text-blue-100">Central Eléctrica</p>
+                    <p class="text-xs text-blue-100" id="lblUsuarioActivo">Central Eléctrica</p>
                 </div>
             </div>
 
             <div class="flex items-center space-x-2">
-                <!-- Selector de Perfil -->
-                <select id="userSelector" class="bg-blue-700 text-white text-xs font-semibold px-2 py-1.5 rounded-lg border border-blue-500 focus:outline-none focus:ring-2 focus:ring-white">
-                    <option value="1">Alberto Mambrilla (AM)</option>
-                    <option value="2">Rubén Arocha (RA)</option>
-                    <option value="3">Román Delgado (RD)</option>
-                    <option value="4">Jesús Arencibia (JA)</option>
-                    <option value="5">Manuel Huerta (MH)</option>
-                    <option value="6">Samuel Díaz (SD)</option>
-                    <option value="admin">⚙️ Administrador</option>
+                <!-- Selector de Vista de Usuario -->
+                <select id="userSelector" onchange="cambiarUsuarioSelector(this.value)" class="bg-blue-700 text-white text-xs font-bold py-1.5 px-2.5 rounded-xl border border-blue-500 focus:outline-none">
+                    <option value="1">AM - Alberto</option>
+                    <option value="2">RA - Rubén</option>
+                    <option value="3">RD - Román</option>
+                    <option value="4">JA - Jesús</option>
+                    <option value="5">MH - Manuel</option>
+                    <option value="6">SD - Samuel</option>
+                    <option value="admin">⚙️ Admin</option>
                 </select>
+
+                <!-- Botón Bloquear / Cambiar Usuario -->
+                <button onclick="cerrarSesion()" title="Cerrar Sesión / Cambiar PIN" class="p-2 rounded-xl bg-blue-700 hover:bg-blue-800 text-blue-100 hover:text-white transition">
+                    <i data-lucide="log-out" class="w-5 h-5"></i>
+                </button>
 
                 <!-- Botón Campana Notificaciones -->
                 <button onclick="scrollAHistorial()" class="relative p-2 rounded-xl bg-blue-700 hover:bg-blue-800 transition">
@@ -242,6 +288,19 @@
 
     <!-- Lógica de Javascript -->
     <script>
+        // Configuración de Supabase
+        const SUPABASE_URL = "https://kyftxymstdhtecdbwikm.supabase.co";
+        const SUPABASE_KEY = "sb_publishable_-pDq7ByTfHYEnT6roHWJiw_xyqHUe-p";
+        let supabaseClient = null;
+
+        try {
+            if (window.supabase) {
+                supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+            }
+        } catch (e) {
+            console.error("Error al inicializar Supabase Client", e);
+        }
+
         // Configuración Inicial del Equipo (6 Integrantes)
         const CONFIG = {
             fechaReferencia: "2026-11-23", // Fecha base de ciclo sincronizada con Alberto Mambrilla
@@ -269,8 +328,13 @@
             try {
                 const exc = localStorage.getItem('guardias_excepciones');
                 const sol = localStorage.getItem('guardias_solicitudes');
+                const sesion = localStorage.getItem('guardias_sesion_activa');
+
                 if (exc) state.excepciones = JSON.parse(exc);
                 if (sol) state.solicitudes = JSON.parse(sol);
+                if (sesion) {
+                    state.usuarioActualId = sesion === 'admin' ? 'admin' : parseInt(sesion);
+                }
             } catch (e) {
                 console.error("Error al cargar estado local", e);
             }
@@ -281,71 +345,217 @@
             try {
                 localStorage.setItem('guardias_excepciones', JSON.stringify(state.excepciones));
                 localStorage.setItem('guardias_solicitudes', JSON.stringify(state.solicitudes));
+                localStorage.setItem('guardias_sesion_activa', state.usuarioActualId.toString());
             } catch (e) {
                 console.error("Error al guardar estado local", e);
             }
         }
 
-        // Utilidades de Fechas
+        // --- SISTEMA DE LOGIN CON PIN Y SESIÓN ---
+        function actualizarModoPIN() {
+            const userVal = document.getElementById('loginUserSelect').value;
+            const inputPin = document.getElementById('inputPinAcceso');
+            const lblPin = document.getElementById('lblPinAcceso');
+            
+            inputPin.value = '';
+            document.getElementById('errorLoginPIN').classList.add('hidden');
+
+            if (userVal === 'admin') {
+                inputPin.maxLength = 6;
+                lblPin.innerText = 'PIN de Administrador (6 dígitos):';
+                inputPin.placeholder = '••••••';
+            } else {
+                inputPin.maxLength = 4;
+                lblPin.innerText = 'PIN de Acceso (4 dígitos):';
+                inputPin.placeholder = '••••';
+            }
+        }
+
+        async function procesarLoginPIN(e) {
+            e.preventDefault();
+            const userVal = document.getElementById('loginUserSelect').value;
+            const pinIngresado = document.getElementById('inputPinAcceso').value;
+            const errBox = document.getElementById('errorLoginPIN');
+
+            const userId = userVal === 'admin' ? 99 : parseInt(userVal);
+
+            let validado = false;
+            if (supabaseClient) {
+                try {
+                    const { data, error } = await supabaseClient
+                        .from('usuarios')
+                        .select('*')
+                        .eq('id', userId)
+                        .eq('pin', pinIngresado)
+                        .maybeSingle();
+
+                    if (data && !error) {
+                        validado = true;
+                    }
+                } catch (e) {
+                    console.warn("Fallo comprobación Supabase, probando pin local", e);
+                }
+            }
+
+            if (!validado) {
+                if (userVal === 'admin' && pinIngresado === '123456') validado = true;
+                if (userVal !== 'admin' && pinIngresado === '1234') validado = true;
+            }
+
+            if (validado) {
+                state.usuarioActualId = userVal === 'admin' ? 'admin' : parseInt(userVal);
+                guardarEstado();
+                document.getElementById('pantallaLogin').classList.add('hidden');
+                renderizarApp();
+            } else {
+                errBox.classList.remove('hidden');
+            }
+        }
+
+        function cerrarSesion() {
+            localStorage.removeItem('guardias_sesion_activa');
+            actualizarModoPIN();
+            document.getElementById('pantallaLogin').classList.remove('hidden');
+        }
+
+        function cambiarUsuarioSelector(val) {
+            state.usuarioActualId = val === 'admin' ? 'admin' : parseInt(val);
+            guardarEstado();
+            renderizarApp();
+        }
+
+        // --- CONEXIÓN Y TIEMPO REAL CON SUPABASE ---
+        async function cargarDatosSupabase() {
+            if (!supabaseClient) return;
+
+            try {
+                const { data: excData } = await supabaseClient.from('excepciones').select('*');
+                if (excData) {
+                    const dictExc = {};
+                    excData.forEach(row => {
+                        dictExc[row.fecha] = { empleadoId: row.empleado_id, motivo: row.motivo };
+                    });
+                    state.excepciones = dictExc;
+                }
+
+                const { data: solData } = await supabaseClient.from('solicitudes').select('*');
+                if (solData) {
+                    state.solicitudes = solData.map(row => ({
+                        id: row.id,
+                        origenId: row.origen_id,
+                        fechaOrigen: row.fecha_origen,
+                        destinoId: row.destino_id,
+                        fechaDestino: row.fecha_destino,
+                        motivo: row.motivo,
+                        estado: row.estado
+                    }));
+                }
+
+                guardarEstado();
+                renderizarApp();
+            } catch (e) {
+                console.error("Error cargando de Supabase", e);
+            }
+        }
+
+        function suscribirTiempoRealSupabase() {
+            if (!supabaseClient) return;
+
+            try {
+                const channel = supabaseClient
+                    .channel('public:guardias_changes')
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'excepciones' }, () => {
+                        cargarDatosSupabase();
+                    })
+                    .on('postgres_changes', { event: '*', schema: 'public', table: 'solicitudes' }, () => {
+                        cargarDatosSupabase();
+                    })
+                    .subscribe((status, err) => {
+                        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+                            console.warn("WebSocket Realtime no disponible. Activando sincronización periódica por consulta.");
+                            iniciarPollingFallback();
+                        }
+                    });
+            } catch (e) {
+                console.warn("Error iniciando WebSockets Realtime. Activando sincronización periódica por consulta.", e);
+                iniciarPollingFallback();
+            }
+        }
+
+        let pollingInterval = null;
+        function iniciarPollingFallback() {
+            if (pollingInterval) return;
+            // Refresca automáticamente cada 10 segundos como respaldo si no hay WebSockets
+            pollingInterval = setInterval(() => {
+                cargarDatosSupabase();
+            }, 10000);
+        }
+
+        // --- CÁLCULOS DEL QUADRANTE ---
         function parseFechaLocal(fechaStr) {
             const [y, m, d] = fechaStr.split('-').map(Number);
             return new Date(y, m - 1, d);
         }
 
-        function formatearFecha(date) {
-            const y = date.getFullYear();
-            const m = String(date.getMonth() + 1).padStart(2, '0');
-            const d = String(date.getDate()).padStart(2, '0');
+        function formatearFecha(dateObj) {
+            const y = dateObj.getFullYear();
+            const m = String(dateObj.getMonth() + 1).padStart(2, '0');
+            const d = String(dateObj.getDate()).padStart(2, '0');
             return `${y}-${m}-${d}`;
         }
 
-        function formatearFechaCorta(fechaStr) {
-            const d = parseFechaLocal(fechaStr);
-            return d.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
-        }
-
-        function formatearFechaLarga(fechaStr) {
-            const d = parseFechaLocal(fechaStr);
-            return d.toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' });
-        }
-
-        // Obtener fecha anterior y posterior (AAAA-MM-DD)
-        function obtenerFechaRelativa(fechaStr, dias) {
-            const d = parseFechaLocal(fechaStr);
-            d.setDate(d.getDate() + dias);
-            return formatearFecha(d);
-        }
-
-        // Cálculo Matemático de Guardia Rotativa
         function obtenerEmpleadoFecha(fechaStr) {
             if (state.excepciones[fechaStr]) {
-                const empId = state.excepciones[fechaStr].empleadoId;
-                return CONFIG.empleados.find(e => e.id === empId);
+                const empExc = CONFIG.empleados.find(e => e.id === state.excepciones[fechaStr].empleadoId);
+                if (empExc) return empExc;
             }
 
-            const fBase = parseFechaLocal(CONFIG.fechaReferencia);
-            const fTarget = parseFechaLocal(fechaStr);
-            const diffDias = Math.floor((fTarget - fBase) / (1000 * 60 * 60 * 24));
-            
-            let index = diffDias % CONFIG.empleados.length;
-            if (index < 0) index += CONFIG.empleados.length;
-            
+            const ref = parseFechaLocal(CONFIG.fechaReferencia);
+            const actual = parseFechaLocal(fechaStr);
+            const diffTime = actual - ref;
+            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+            let index = diffDays % 6;
+            if (index < 0) index += 6;
+
             return CONFIG.empleados[index];
+        }
+
+        function obtenerFechaRelativa(fechaStr, dias) {
+            const date = parseFechaLocal(fechaStr);
+            date.setDate(date.getDate() + dias);
+            return formatearFecha(date);
         }
 
         // Renderizado de la Interfaz
         function renderizarApp() {
             lucide.createIcons();
+            actualizarTextoUsuarioHeader();
             renderizarCabeceraMes();
             renderizarCalendario();
             renderizarStats();
             renderizarHistorial();
             actualizarBadgeNotificaciones();
+
+            const sel = document.getElementById('userSelector');
+            if (sel) sel.value = state.usuarioActualId.toString();
+        }
+
+        function actualizarTextoUsuarioHeader() {
+            const lbl = document.getElementById('lblUsuarioActivo');
+            if (!lbl) return;
+
+            if (state.usuarioActualId === 'admin') {
+                lbl.innerText = '⚙️ Modo Administrador';
+            } else {
+                const emp = CONFIG.empleados.find(e => e.id === state.usuarioActualId);
+                lbl.innerText = emp ? `Turno de ${emp.nombre}` : 'Central Eléctrica';
+            }
         }
 
         function renderizarCabeceraMes() {
-            const texto = state.fechaActual.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
-            document.getElementById('mesAnioTexto').innerText = texto;
+            const txt = state.fechaActual.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+            document.getElementById('mesAnioTexto').innerText = txt;
         }
 
         function cambiarMes(delta) {
@@ -361,137 +571,172 @@
             const mes = state.fechaActual.getMonth();
 
             const primerDiaMes = new Date(anio, mes, 1);
-            const ultimoDiaMes = new Date(anio, mes + 1, 0);
-            
-            // Ajuste para lunes (0 = Lunes, 6 = Domingo)
             let diaSemanaInicio = primerDiaMes.getDay() - 1;
-            if (diaSemanaInicio === -1) diaSemanaInicio = 6;
+            if (diaSemanaInicio === -1) diaSemanaInicio = 6; // Ajustar domingo a posición 6
 
-            // Días vacíos previos
+            const totalDias = new Date(anio, mes + 1, 0).getDate();
+
+            // Rellenar espacios vacíos al inicio
             for (let i = 0; i < diaSemanaInicio; i++) {
-                grid.innerHTML += `<div class="h-16 sm:h-20 bg-slate-50/50 rounded-xl"></div>`;
+                const vacio = document.createElement('div');
+                vacio.className = "h-20 sm:h-24 bg-slate-50/50 rounded-xl border border-dashed border-slate-200";
+                grid.appendChild(vacio);
             }
 
-            // Días del mes
             const hoyStr = formatearFecha(new Date());
 
-            for (let dia = 1; dia <= ultimoDiaMes.getDate(); dia++) {
-                const fechaObj = new Date(anio, mes, dia);
-                const fechaStr = formatearFecha(fechaObj);
+            for (let d = 1; d <= totalDias; d++) {
+                const fechaIter = new Date(anio, mes, d);
+                const fechaStr = formatearFecha(fechaIter);
                 const emp = obtenerEmpleadoFecha(fechaStr);
                 const esHoy = hoyStr === fechaStr;
-                const tieneExcepcion = !!state.excepciones[fechaStr];
 
-                const esAdmin = state.usuarioActualId === 'admin';
-                const esUsuarioSeleccionado = emp.id === state.usuarioActualId;
+                const esMiTurno = state.usuarioActualId !== 'admin' && emp.id === state.usuarioActualId;
 
-                grid.innerHTML += `
-                    <div onclick="${esAdmin ? `abrirModalEditarExcepcion('${fechaStr}')` : ''}" 
-                         class="h-16 sm:h-20 p-1 rounded-xl border flex flex-col justify-between transition relative ${esHoy ? 'ring-2 ring-red-600 shadow-md' : ''} ${esUsuarioSeleccionado ? 'ring-2 ring-blue-500 font-bold scale-[1.02] shadow-sm' : ''} ${emp.color} ${esAdmin ? 'cursor-pointer hover:opacity-80' : ''}">
-                        <div class="flex justify-between items-center text-[10px] sm:text-xs font-bold">
-                            <span>${dia}</span>
-                            ${tieneExcepcion ? '<span class="text-amber-600 font-extrabold">*</span>' : ''}
-                        </div>
-                        <div class="text-center my-auto">
-                            <span class="font-black text-xs sm:text-sm block">${emp.iniciales}</span>
-                        </div>
+                const card = document.createElement('div');
+                card.className = `h-20 sm:h-24 p-1.5 sm:p-2 rounded-xl border flex flex-col justify-between transition cursor-pointer relative overflow-hidden ${
+                    esHoy ? 'ring-2 ring-blue-500 shadow-md' : 'hover:shadow-sm'
+                } ${emp.color}`;
+
+                card.onclick = () => {
+                    if (state.usuarioActualId === 'admin') {
+                        abrirModalExcepcion(fechaStr);
+                    }
+                };
+
+                const headerCard = `
+                    <div class="flex justify-between items-center">
+                        <span class="font-bold text-xs sm:text-sm ${esHoy ? 'bg-blue-600 text-white px-1.5 py-0.5 rounded-md' : ''}">${d}</span>
+                        ${state.excepciones[fechaStr] ? '<span class="w-2 h-2 bg-purple-600 rounded-full" title="Ajuste manual"></span>' : ''}
                     </div>
                 `;
+
+                const bodyCard = `
+                    <div class="mt-1">
+                        <div class="font-extrabold text-xs sm:text-sm tracking-tight truncate">${emp.iniciales}</div>
+                        <div class="text-[10px] sm:text-xs opacity-80 truncate hidden sm:block">${emp.nombre.split(' ')[0]}</div>
+                    </div>
+                `;
+
+                const footerCard = esMiTurno ? `
+                    <span class="text-[9px] font-extrabold uppercase tracking-wider bg-blue-600 text-white px-1 py-0.5 rounded text-center block">Mi Guardia</span>
+                ` : '';
+
+                card.innerHTML = headerCard + bodyCard + footerCard;
+                grid.appendChild(card);
             }
         }
 
         function calcularGuardiasMes(anio, mes) {
-            const stats = {};
-            CONFIG.empleados.forEach(emp => stats[emp.id] = 0);
-
             const totalDias = new Date(anio, mes + 1, 0).getDate();
-            for (let dia = 1; dia <= totalDias; dia++) {
-                const fechaStr = formatearFecha(new Date(anio, mes, dia));
-                const emp = obtenerEmpleadoFecha(fechaStr);
-                if (stats[emp.id] !== undefined) {
-                    stats[emp.id]++;
+            const conteo = {};
+            CONFIG.empleados.forEach(e => conteo[e.id] = 0);
+
+            for (let d = 1; d <= totalDias; d++) {
+                const fStr = formatearFecha(new Date(anio, mes, d));
+                const emp = obtenerEmpleadoFecha(fStr);
+                if (conteo[emp.id] !== undefined) {
+                    conteo[emp.id]++;
                 }
             }
-            return stats;
+            return conteo;
         }
 
         function renderizarStats() {
-            const tbody = document.getElementById('tablaStats');
-            if (!tbody) return;
+            const tb = document.getElementById('tablaStats');
+            tb.innerHTML = '';
 
-            const anio = state.fechaActual.getFullYear();
-            const mes = state.fechaActual.getMonth();
-            const stats = calcularGuardiasMes(anio, mes);
+            const stats = calcularGuardiasMes(state.fechaActual.getFullYear(), state.fechaActual.getMonth());
 
-            tbody.innerHTML = CONFIG.empleados.map(emp => {
-                const guardias = stats[emp.id] || 0;
-                const horas = guardias * 24;
-                const esSeleccionado = emp.id === state.usuarioActualId;
-                return `
-                    <tr class="${esSeleccionado ? 'bg-blue-50/80 font-bold text-blue-900' : 'hover:bg-slate-50'}">
-                        <td class="p-2 flex items-center space-x-2">
-                            <span class="w-2 h-2 rounded-full ${emp.color.split(' ')[0]}"></span>
-                            <span>${emp.nombre} (${emp.iniciales})</span>
-                        </td>
-                        <td class="p-2 text-center font-bold">${guardias}</td>
-                        <td class="p-2 text-right font-bold text-blue-600">${horas} h</td>
-                    </tr>
+            CONFIG.empleados.forEach(emp => {
+                const numG = stats[emp.id] || 0;
+                const horas = numG * 24;
+                const esYo = emp.id === state.usuarioActualId;
+
+                const tr = document.createElement('tr');
+                tr.className = esYo ? 'bg-blue-50/70 font-bold' : 'hover:bg-slate-50';
+
+                tr.innerHTML = `
+                    <td class="p-2 flex items-center space-x-2">
+                        <span class="w-2.5 h-2.5 rounded-full ${emp.color.split(' ')[0]}"></span>
+                        <span>${emp.nombre}</span>
+                        ${esYo ? '<span class="text-[10px] bg-blue-200 text-blue-800 px-1.5 py-0.5 rounded-md font-bold">Tú</span>' : ''}
+                    </td>
+                    <td class="p-2 text-center font-bold">${numG}</td>
+                    <td class="p-2 text-right font-bold text-slate-700">${horas} h</td>
                 `;
-            }).join('');
+                tb.appendChild(tr);
+            });
         }
 
         function renderizarHistorial() {
-            const contenedor = document.getElementById('listaSolicitudes');
-            if (!contenedor) return;
+            const cont = document.getElementById('listaSolicitudes');
+            cont.innerHTML = '';
 
             if (state.solicitudes.length === 0) {
-                contenedor.innerHTML = '<p class="text-slate-400 text-center py-4">No hay solicitudes de permuta registradas.</p>';
+                cont.innerHTML = `<p class="text-slate-400 italic text-center py-4">No hay solicitudes ni cambios registrados.</p>`;
                 return;
             }
 
-            contenedor.innerHTML = state.solicitudes.slice().reverse().map(sol => {
-                const empOrigen = CONFIG.empleados.find(e => e.id === sol.origenId);
-                const empDestino = CONFIG.empleados.find(e => e.id === sol.destinoId);
+            const copia = [...state.solicitudes].reverse();
+
+            copia.forEach(sol => {
+                const empOrig = CONFIG.empleados.find(e => e.id === sol.origenId);
+                const empDest = CONFIG.empleados.find(e => e.id === sol.destinoId);
+
+                const esParaMi = state.usuarioActualId !== 'admin' && sol.destinoId === state.usuarioActualId && sol.estado === 'pendiente';
                 const esAdmin = state.usuarioActualId === 'admin';
-                const esDestino = sol.destinoId === state.usuarioActualId;
-                const pendiente = sol.estado === 'pendiente';
 
                 let badgeEstado = '';
-                if (sol.estado === 'pendiente') badgeEstado = '<span class="bg-amber-100 text-amber-800 px-2 py-0.5 rounded font-semibold">Pendiente</span>';
-                else if (sol.estado === 'aprobado') badgeEstado = '<span class="bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded font-semibold">Aprobado</span>';
-                else badgeEstado = '<span class="bg-rose-100 text-rose-800 px-2 py-0.5 rounded font-semibold">Rechazado</span>';
+                if (sol.estado === 'pendiente') {
+                    badgeEstado = `<span class="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 font-bold text-[10px]">Pendiente</span>`;
+                } else if (sol.estado === 'aprobado') {
+                    badgeEstado = `<span class="px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 font-bold text-[10px]">Aprobada</span>`;
+                } else {
+                    badgeEstado = `<span class="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 font-bold text-[10px]">Rechazada</span>`;
+                }
 
-                return `
-                    <div class="p-3 rounded-xl border border-slate-200 bg-slate-50 space-y-2">
-                        <div class="flex justify-between items-center">
-                            <span class="font-bold text-slate-700">${empOrigen?.nombre} ⇄ ${empDestino?.nombre}</span>
-                            ${badgeEstado}
+                const item = document.createElement('div');
+                item.className = `p-3 rounded-xl border ${sol.estado === 'pendiente' ? 'bg-amber-50/40 border-amber-200' : 'bg-slate-50 border-slate-200'} space-y-2`;
+
+                item.innerHTML = `
+                    <div class="flex justify-between items-center">
+                        <div class="font-bold text-slate-800">
+                            ${empOrig ? empOrig.nombre : 'Compañero'} ⇄ ${empDest ? empDest.nombre : 'Compañero'}
                         </div>
-                        <div class="text-slate-600 space-y-0.5">
-                            <p><b>Cambio:</b> ${formatearFechaLarga(sol.fechaOrigen)} por ${formatearFechaLarga(sol.fechaDestino)}</p>
-                            ${sol.motivo ? `<p class="italic text-slate-500">"${sol.motivo}"</p>` : ''}
-                        </div>
-                        ${pendiente && (esDestino || esAdmin) ? `
-                            <div class="flex space-x-2 pt-1">
-                                <button onclick="responderSolicitud('${sol.id}', false)" class="flex-1 py-1 rounded bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold">Rechazar</button>
-                                <button onclick="responderSolicitud('${sol.id}', true)" class="flex-1 py-1 rounded bg-emerald-600 hover:bg-emerald-700 text-white font-bold">Aprobar</button>
-                            </div>
-                        ` : ''}
+                        <div>${badgeEstado}</div>
                     </div>
+                    <div class="text-slate-600 text-[11px] grid grid-cols-2 gap-1 bg-white p-2 rounded-lg border border-slate-100">
+                        <div>📅 <b>${empOrig ? empOrig.iniciales : 'Origen'}:</b> ${sol.fechaOrigen}</div>
+                        <div>📅 <b>${empDest ? empDest.iniciales : 'Destino'}:</b> ${sol.fechaDestino}</div>
+                    </div>
+                    ${sol.motivo ? `<div class="text-[11px] text-slate-500 italic">" ${sol.motivo} "</div>` : ''}
+                    
+                    ${(esParaMi || (esAdmin && sol.estado === 'pendiente')) ? `
+                        <div class="flex space-x-2 pt-1">
+                            <button onclick="responderSolicitud('${sol.id}', false)" class="flex-1 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold transition">Rechazar</button>
+                            <button onclick="responderSolicitud('${sol.id}', true)" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition">Aceptar Permuta</button>
+                        </div>
+                    ` : ''}
                 `;
-            }).join('');
+
+                cont.appendChild(item);
+            });
         }
 
         function actualizarBadgeNotificaciones() {
             const badge = document.getElementById('badgeNotificaciones');
             if (!badge) return;
 
-            const pendientes = state.solicitudes.filter(s => 
-                s.estado === 'pendiente' && (s.destinoId === state.usuarioActualId || state.usuarioActualId === 'admin')
-            ).length;
+            let num = 0;
+            if (state.usuarioActualId === 'admin') {
+                num = state.solicitudes.filter(s => s.estado === 'pendiente').length;
+            } else {
+                num = state.solicitudes.filter(s => s.destinoId === state.usuarioActualId && s.estado === 'pendiente').length;
+            }
 
-            if (pendientes > 0) {
-                badge.innerText = pendientes;
+            if (num > 0) {
+                badge.innerText = num.toString();
                 badge.classList.remove('hidden');
             } else {
                 badge.classList.add('hidden');
@@ -499,108 +744,108 @@
         }
 
         function scrollAHistorial() {
-            document.getElementById('seccionHistorial')?.scrollIntoView({ behavior: 'smooth' });
+            document.getElementById('seccionHistorial').scrollIntoView({ behavior: 'smooth' });
         }
 
+        // --- VALIDACIÓN DE PERMUTAS (REGLA DE LAS 48H CONSECUTIVAS) ---
         function abrirModalSolicitudCambio() {
-            const select = document.getElementById('empleadoDestino');
-            if (select) {
-                select.innerHTML = CONFIG.empleados
-                    .filter(e => e.id !== state.usuarioActualId)
-                    .map(e => `<option value="${e.id}">${e.nombre} (${e.iniciales})</option>`)
-                    .join('');
-            }
+            const selectDestino = document.getElementById('empleadoDestino');
+            selectDestino.innerHTML = '';
 
-            // Resetear inputs de fecha
+            CONFIG.empleados.forEach(emp => {
+                if (state.usuarioActualId === 'admin' || emp.id !== state.usuarioActualId) {
+                    const opt = document.createElement('option');
+                    opt.value = emp.id;
+                    opt.innerText = emp.nombre;
+                    selectDestino.appendChild(opt);
+                }
+            });
+
             document.getElementById('fechaSolicitante').value = '';
             document.getElementById('fechaDestino').value = '';
             document.getElementById('motivoSolicitud').value = '';
 
-            document.getElementById('mensajeErrorValidacion')?.classList.add('hidden');
-            document.getElementById('modalSolicitud')?.classList.remove('hidden');
-        }
-
-        function cerrarModal(idModal) {
-            const modal = document.getElementById(idModal);
-            if (modal) modal.classList.add('hidden');
+            validarPermutaEnTiempoReal();
+            document.getElementById('modalSolicitud').classList.remove('hidden');
         }
 
         function validarPermutaEnTiempoReal() {
-            const fOrigen = document.getElementById('fechaSolicitante').value;
-            const destId = parseInt(document.getElementById('empleadoDestino').value);
+            const fSolicitante = document.getElementById('fechaSolicitante').value;
             const fDestino = document.getElementById('fechaDestino').value;
-            const msgBox = document.getElementById('mensajeErrorValidacion');
-            const btnSubmit = document.getElementById('btnEnviarSolicitud');
+            const idDestino = parseInt(document.getElementById('empleadoDestino').value);
 
-            if (!fOrigen && !fDestino) {
-                if (msgBox) msgBox.classList.add('hidden');
-                if (btnSubmit) btnSubmit.disabled = false;
-                return true;
-            }
+            const btn = document.getElementById('btnEnviarSolicitud');
+            const msgErr = document.getElementById('mensajeErrorValidacion');
 
-            let error = null;
-            const miUsuario = CONFIG.empleados.find(e => e.id === state.usuarioActualId);
-            const empSeleccionado = CONFIG.empleados.find(e => e.id === destId);
+            msgErr.classList.add('hidden');
+            msgErr.innerText = '';
+            btn.disabled = false;
 
-            // 1. Validar de forma estricta si la fecha elegida como propia realmente es guardia del usuario actual
-            if (fOrigen && state.usuarioActualId !== 'admin') {
-                const empOrigenReal = obtenerEmpleadoFecha(fOrigen);
-                if (empOrigenReal.id !== state.usuarioActualId) {
-                    error = `El ${formatearFechaCorta(fOrigen)} no tienes guardia (${miUsuario?.iniciales}). Ese día le corresponde a ${empOrigenReal.nombre} (${empOrigenReal.iniciales}).`;
-                }
-            }
-
-            // 2. Validar si la fecha del compañero le pertenece realmente al compañero seleccionado
-            if (!error && fDestino && destId) {
-                const empDestinoReal = obtenerEmpleadoFecha(fDestino);
-                if (empDestinoReal.id !== destId) {
-                    error = `El ${formatearFechaCorta(fDestino)} no tiene guardia ${empSeleccionado?.nombre} (${empSeleccionado?.iniciales}). Le corresponde a ${empDestinoReal.nombre} (${empDestinoReal.iniciales}).`;
-                }
-            }
-
-            // 3. Validar Descansos / Sin turnos consecutivos (Día anterior o posterior)
-            if (!error && fOrigen && fDestino && destId) {
-                // A) Verificar si el solicitante pasaría a trabajar el día anterior o posterior a fDestino
-                const fDestinoPrev = obtenerFechaRelativa(fDestino, -1);
-                const fDestinoNext = obtenerFechaRelativa(fDestino, 1);
-
-                // Excluimos fOrigen si era su propio día
-                const empPrevSolicitante = (fDestinoPrev === fOrigen) ? null : obtenerEmpleadoFecha(fDestinoPrev);
-                const empNextSolicitante = (fDestinoNext === fOrigen) ? null : obtenerEmpleadoFecha(fDestinoNext);
-
-                if (empPrevSolicitante?.id === state.usuarioActualId || empNextSolicitante?.id === state.usuarioActualId) {
-                    error = `Incompatible: Al asumir la guardia del ${formatearFechaCorta(fDestino)}, haces 48h consecutivas (tienes guardia el día anterior o posterior).`;
-                }
-
-                // B) Verificar si el compañero pasaría a trabajar el día anterior o posterior a fOrigen
-                if (!error) {
-                    const fOrigenPrev = obtenerFechaRelativa(fOrigen, -1);
-                    const fOrigenNext = obtenerFechaRelativa(fOrigen, 1);
-
-                    const empPrevDestino = (fOrigenPrev === fDestino) ? null : obtenerEmpleadoFecha(fOrigenPrev);
-                    const empNextDestino = (fOrigenNext === fDestino) ? null : obtenerEmpleadoFecha(fOrigenNext);
-
-                    if (empPrevDestino?.id === destId || empNextDestino?.id === destId) {
-                        error = `Incompatible: ${empSeleccionado?.nombre} no puede asumir el ${formatearFechaCorta(fOrigen)} porque haría guardias consecutivas (ya tiene turno el día anterior o posterior).`;
-                    }
-                }
-            }
-
-            if (error) {
-                if (msgBox) {
-                    msgBox.innerText = error;
-                    msgBox.classList.remove('hidden');
-                }
-                if (btnSubmit) btnSubmit.disabled = true;
+            if (!fSolicitante || !fDestino || !idDestino) {
+                btn.disabled = true;
                 return false;
-            } else {
-                if (msgBox) msgBox.classList.add('hidden');
-                if (btnSubmit) btnSubmit.disabled = false;
-                return true;
             }
+
+            const idSolicitante = state.usuarioActualId === 'admin' ? 1 : state.usuarioActualId;
+            const empDestinoObj = CONFIG.empleados.find(e => e.id === idDestino);
+            const empSolicitanteObj = CONFIG.empleados.find(e => e.id === idSolicitante);
+
+            // 1. Validar guardia real del solicitante en la fecha dada
+            const empRealSolicitante = obtenerEmpleadoFecha(fSolicitante);
+            if (empRealSolicitante.id !== idSolicitante) {
+                msgErr.innerText = `Incompatible: No tienes guardia el ${fSolicitante} (le corresponde a ${empRealSolicitante.nombre}).`;
+                msgErr.classList.remove('hidden');
+                btn.disabled = true;
+                return false;
+            }
+
+            // 2. Validar guardia real del destinatario en la fecha dada
+            const empRealDestino = obtenerEmpleadoFecha(fDestino);
+            if (empRealDestino.id !== idDestino) {
+                msgErr.innerText = `Incompatible: ${empDestinoObj.nombre} no tiene guardia el ${fDestino} (le corresponde a ${empRealDestino.nombre}).`;
+                msgErr.classList.remove('hidden');
+                btn.disabled = true;
+                return false;
+            }
+
+            // Simulamos el mapa de guardias tras el hipotético cambio para verificar si se producen 48h consecutivas
+            // En el día fDestino pasará a estar idSolicitante
+            // En el día fSolicitante pasará a estar idDestino
+
+            // Verificar solicitante tomando fDestino
+            const solDiaAnterior = obtenerFechaRelativa(fDestino, -1);
+            const solDiaPosterior = obtenerFechaRelativa(fDestino, 1);
+            
+            // Si el día anterior o posterior no es fSolicitante (que es el que entrega), comprobamos quién lo tiene asignado
+            const empSolDiaAnterior = (solDiaAnterior === fSolicitante) ? idDestino : obtenerEmpleadoFecha(solDiaAnterior).id;
+            const empSolDiaPosterior = (solDiaPosterior === fSolicitante) ? idDestino : obtenerEmpleadoFecha(solDiaPosterior).id;
+
+            if (empSolDiaAnterior === idSolicitante || empSolDiaPosterior === idSolicitante) {
+                msgErr.innerText = `Incompatible: ${empSolicitanteObj ? empSolicitanteObj.nombre : 'El solicitante'} no puede hacer la guardia del ${fDestino} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
+                msgErr.classList.remove('hidden');
+                btn.disabled = true;
+                return false;
+            }
+
+            // Verificar destinatario tomando fSolicitante
+            const destDiaAnterior = obtenerFechaRelativa(fSolicitante, -1);
+            const destDiaPosterior = obtenerFechaRelativa(fSolicitante, 1);
+
+            const empDestDiaAnterior = (destDiaAnterior === fDestino) ? idSolicitante : obtenerEmpleadoFecha(destDiaAnterior).id;
+            const empDestDiaPosterior = (destDiaPosterior === fDestino) ? idSolicitante : obtenerEmpleadoFecha(destDiaPosterior).id;
+
+            if (empDestDiaAnterior === idDestino || empDestDiaPosterior === idDestino) {
+                msgErr.innerText = `Incompatible: ${empDestinoObj.nombre} no puede asumir el ${fSolicitante} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
+                msgErr.classList.remove('hidden');
+                btn.disabled = true;
+                return false;
+            }
+
+            return true;
         }
 
-        function procesarSolicitudCambio(e) {
+        // --- ACCIONES Y WHATSAPP ---
+        async function procesarSolicitudCambio(e) {
             e.preventDefault();
             if (!validarPermutaEnTiempoReal()) return;
 
@@ -617,10 +862,22 @@
             state.solicitudes.push(nuevaSol);
             state.solicitudReciente = nuevaSol;
             guardarEstado();
+
+            if (supabaseClient) {
+                await supabaseClient.from('solicitudes').insert([{
+                    id: nuevaSol.id,
+                    origen_id: nuevaSol.origenId,
+                    fecha_origen: nuevaSol.fechaOrigen,
+                    destino_id: nuevaSol.destinoId,
+                    fecha_destino: nuevaSol.fechaDestino,
+                    motivo: nuevaSol.motivo,
+                    estado: 'pendiente'
+                }]);
+            }
+
             cerrarModal('modalSolicitud');
             renderizarApp();
 
-            // Resetear estado visual del botón de WhatsApp para compañero
             const txtComp = document.getElementById('txtWpCompanero');
             const btnComp = document.getElementById('btnWpCompanero');
 
@@ -630,11 +887,10 @@
                 btnComp.classList.add('bg-emerald-600', 'hover:bg-emerald-700');
             }
 
-            // Abrir modal de confirmación enviando aviso SOLO al compañero
             document.getElementById('modalWhatsApp')?.classList.remove('hidden');
         }
 
-        function responderSolicitud(idSol, aprobar) {
+        async function responderSolicitud(idSol, aprobar) {
             const sol = state.solicitudes.find(s => s.id === idSol);
             if (!sol) return;
 
@@ -647,9 +903,20 @@
             }
 
             guardarEstado();
+
+            if (supabaseClient) {
+                await supabaseClient.from('solicitudes').update({ estado: sol.estado }).eq('id', idSol);
+
+                if (aprobar) {
+                    await supabaseClient.from('excepciones').upsert([
+                        { fecha: sol.fechaOrigen, empleado_id: sol.destinoId, motivo: 'Permuta aprobada' },
+                        { fecha: sol.fechaDestino, empleado_id: sol.origenId, motivo: 'Permuta aprobada' }
+                    ], { onConflict: 'fecha' });
+                }
+            }
+
             renderizarApp();
 
-            // Si se aprueba la permuta, sugerir notificar al Administrador por WhatsApp
             if (aprobar) {
                 const txtAdm = document.getElementById('txtWpAdmin');
                 const btnAdm = document.getElementById('btnWpAdmin');
@@ -665,45 +932,69 @@
         }
 
         function enviarAvisoWhatsApp(destinatario) {
-            if (!state.solicitudReciente) return;
-
             const sol = state.solicitudReciente;
-            const empOrigen = CONFIG.empleados.find(e => e.id === sol.origenId);
-            const empDestino = CONFIG.empleados.find(e => e.id === sol.destinoId);
+            if (!sol) return;
 
-            let texto = "";
+            const empOrig = CONFIG.empleados.find(e => e.id === sol.origenId);
+            const empDest = CONFIG.empleados.find(e => e.id === sol.destinoId);
+
+            let texto = '';
+
             if (destinatario === 'companero') {
-                texto = `Hola ${empDestino?.nombre}, te he solicitado una permuta en la App de Guardias: cambiar mi turno del ${formatearFechaLarga(sol.fechaOrigen)} por el tuyo del ${formatearFechaLarga(sol.fechaDestino)}. ¡Entra en la App para confirmarlo!`;
-                
-                const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
-                window.open(url, '_blank');
-                cerrarModal('modalWhatsApp');
-            } else {
-                texto = `Hola Administrador, la permuta entre ${empOrigen?.nombre} y ${empDestino?.nombre} para los días ${formatearFechaCorta(sol.fechaOrigen)} y ${formatearFechaCorta(sol.fechaDestino)} ha sido APROBADA y actualizada en el cuadrante.`;
-                
-                const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
-                window.open(url, '_blank');
-                cerrarModal('modalWhatsAppAdmin');
+                texto = `Hola ${empDest ? empDest.nombre : 'compañero'}. He solicitado una permuta de guardia contigo en la App:\n\n` +
+                        `• Mi guardia: ${sol.fechaOrigen}\n` +
+                        `• Tu guardia: ${sol.fechaDestino}\n\n` +
+                        `Por favor, entra en la app para confirmar el cambio.`;
+
+                const txtComp = document.getElementById('txtWpCompanero');
+                const btnComp = document.getElementById('btnWpCompanero');
+                if (txtComp && btnComp) {
+                    txtComp.innerText = '✓ Mensaje Enviado';
+                    btnComp.classList.remove('bg-emerald-600', 'hover:bg-emerald-700');
+                    btnComp.classList.add('bg-emerald-800', 'ring-2', 'ring-emerald-300');
+                }
+            } else if (destinatario === 'admin') {
+                texto = `Hola Administrador. Se ha aprobado una permuta de guardia entre compañeros:\n\n` +
+                        `• ${empOrig ? empOrig.nombre : 'Origen'} (${sol.fechaOrigen})\n` +
+                        `• ${empDest ? empDest.nombre : 'Destino'} (${sol.fechaDestino})\n\n` +
+                        `El cuadrante en la App ya se ha actualizado correctamente.`;
+
+                const txtAdm = document.getElementById('txtWpAdmin');
+                const btnAdm = document.getElementById('btnWpAdmin');
+                if (txtAdm && btnAdm) {
+                    txtAdm.innerText = '✓ Mensaje Enviado';
+                    btnAdm.classList.remove('bg-blue-600', 'hover:bg-blue-700');
+                    btnAdm.classList.add('bg-blue-800', 'ring-2', 'ring-blue-300');
+                }
             }
+
+            const url = `https://api.whatsapp.com/send?text=${encodeURIComponent(texto)}`;
+            window.open(url, '_blank');
         }
 
-        function abrirModalEditarExcepcion(fechaStr) {
-            const empActual = obtenerEmpleadoFecha(fechaStr);
+        function abrirModalExcepcion(fechaStr) {
             document.getElementById('fechaExcepcion').value = fechaStr;
-            document.getElementById('subtituloExcepcion').innerText = `Ajuste para ${formatearFechaLarga(fechaStr)}`;
-            
-            const select = document.getElementById('selectEmpleadoExcepcion');
-            if (select) {
-                select.innerHTML = CONFIG.empleados.map(e => `
-                    <option value="${e.id}" ${e.id === empActual.id ? 'selected' : ''}>${e.nombre} (${e.iniciales})</option>
-                `).join('');
-            }
-            
-            document.getElementById('notaExcepcion').value = state.excepciones[fechaStr]?.motivo || '';
+            document.getElementById('subtituloExcepcion').innerText = `Día: ${fechaStr}`;
+
+            const sel = document.getElementById('selectEmpleadoExcepcion');
+            sel.innerHTML = '';
+            CONFIG.empleados.forEach(emp => {
+                const opt = document.createElement('option');
+                opt.value = emp.id;
+                opt.innerText = emp.nombre;
+                sel.appendChild(opt);
+            });
+
+            const empActual = obtenerEmpleadoFecha(fechaStr);
+            sel.value = empActual.id;
+
+            const exc = state.excepciones[fechaStr];
+            document.getElementById('notaExcepcion').value = exc ? (exc.motivo || '') : '';
+
             document.getElementById('modalExcepcion').classList.remove('hidden');
         }
 
-        function guardarExcepcion(e) {
+        async function guardarExcepcion(e) {
             e.preventDefault();
             const fechaStr = document.getElementById('fechaExcepcion').value;
             const empId = parseInt(document.getElementById('selectEmpleadoExcepcion').value);
@@ -711,16 +1002,32 @@
 
             state.excepciones[fechaStr] = { empleadoId: empId, motivo: nota || 'Ajuste Manual Admin' };
             guardarEstado();
+
+            if (supabaseClient) {
+                await supabaseClient.from('excepciones').upsert([
+                    { fecha: fechaStr, empleado_id: empId, motivo: nota || 'Ajuste Manual Admin' }
+                ], { onConflict: 'fecha' });
+            }
+
             cerrarModal('modalExcepcion');
             renderizarApp();
         }
 
-        function eliminarExcepcion() {
+        async function eliminarExcepcion() {
             const fechaStr = document.getElementById('fechaExcepcion').value;
             delete state.excepciones[fechaStr];
             guardarEstado();
+
+            if (supabaseClient) {
+                await supabaseClient.from('excepciones').delete().eq('fecha', fechaStr);
+            }
+
             cerrarModal('modalExcepcion');
             renderizarApp();
+        }
+
+        function cerrarModal(modalId) {
+            document.getElementById(modalId)?.classList.add('hidden');
         }
 
         function exportarMesAExcel() {
@@ -764,17 +1071,20 @@
             document.body.removeChild(link);
         }
 
-        // Listeners de Eventos
-        document.getElementById('userSelector').addEventListener('change', (e) => {
-            const val = e.target.value;
-            state.usuarioActualId = val === 'admin' ? 'admin' : parseInt(val);
-            renderizarApp();
-        });
-
         // Inicializar App al cargar ventana
         window.onload = function() {
             cargarEstado();
+            
+            const sesionActiva = localStorage.getItem('guardias_sesion_activa');
+            if (sesionActiva) {
+                document.getElementById('pantallaLogin').classList.add('hidden');
+            } else {
+                actualizarModoPIN();
+            }
+
             renderizarApp();
+            cargarDatosSupabase();
+            suscribirTiempoRealSupabase();
         };
     </script>
 </body>
