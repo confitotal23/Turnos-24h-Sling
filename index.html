@@ -502,7 +502,7 @@
             }, 10000);
         }
 
-        // --- CÁLCULOS DEL QUADRANTE ---
+        // --- CÁLCULOS DEL QUADRANTE (CÁLCULO EXACTO UTC ANTI-CAMBIO DE HORA) ---
         function parseFechaLocal(fechaStr) {
             const [y, m, d] = fechaStr.split('-').map(Number);
             return new Date(y, m - 1, d);
@@ -515,16 +515,19 @@
             return `${y}-${m}-${d}`;
         }
 
+        function diasEntre(refStr, fechaStr) {
+            const [y1, m1, d1] = refStr.split('-').map(Number);
+            const [y2, m2, d2] = fechaStr.split('-').map(Number);
+            return Math.round((Date.UTC(y2, m2 - 1, d2) - Date.UTC(y1, m1 - 1, d1)) / 86400000);
+        }
+
         function obtenerEmpleadoFecha(fechaStr) {
             if (state.excepciones[fechaStr]) {
                 const empExc = CONFIG.empleados.find(e => e.id === state.excepciones[fechaStr].empleadoId);
                 if (empExc) return empExc;
             }
 
-            const ref = parseFechaLocal(CONFIG.fechaReferencia);
-            const actual = parseFechaLocal(fechaStr);
-            const diffTime = actual - ref;
-            const diffDays = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+            const diffDays = diasEntre(CONFIG.fechaReferencia, fechaStr);
 
             let index = diffDays % 6;
             if (index < 0) index += 6;
@@ -572,7 +575,8 @@
         }
 
         function cambiarMes(delta) {
-            state.fechaActual.setMonth(state.fechaActual.getMonth() + delta);
+            const f = state.fechaActual;
+            state.fechaActual = new Date(f.getFullYear(), f.getMonth() + delta, 1);
             renderizarApp();
         }
 
@@ -1070,11 +1074,16 @@
             const mesNumero = state.fechaActual.getMonth();
             const mesNombre = state.fechaActual.toLocaleDateString('es-ES', { month: 'long' });
 
-            let csvContent = `data:text/csv;charset=utf-8,\uFEFF`;
-            csvContent += `INFORME MENSUAL DE GUARDIAS DE 24H - ${mesNombre.toUpperCase()} ${anio}\n\n`;
+            let csvContent = `INFORME MENSUAL DE GUARDIAS DE 24H - ${mesNombre.toUpperCase()} ${anio}\n\n`;
 
             csvContent += `CUADRANTE DIARIO\n`;
-            csvContent += `Fecha,Dia de la semana,Guardia Asignada,Observaciones\n`;
+            csvContent += `Fecha;Dia de la semana;Guardia Asignada;Observaciones\n`;
+
+            const escapeCSV = (str) => {
+                let s = String(str || '').replace(/"/g, '""');
+                if (/^[=+\-@]/.test(s)) s = "'" + s;
+                return `"${s}"`;
+            };
 
             const diasEnMes = new Date(anio, mesNumero + 1, 0).getDate();
             for (let dia = 1; dia <= diasEnMes; dia++) {
@@ -1085,25 +1094,27 @@
                 const exc = state.excepciones[fechaStr];
                 const obs = exc ? (exc.motivo || 'Ajuste / Permuta') : 'Turno Normal';
 
-                csvContent += `"${fechaStr}","${diaSemana}","${emp.nombre} (${emp.iniciales})","${obs}"\n`;
+                csvContent += `${escapeCSV(fechaStr)};${escapeCSV(diaSemana)};${escapeCSV(emp.nombre + ' (' + emp.iniciales + ')')};${escapeCSV(obs)}\n`;
             }
 
             csvContent += `\nRESUMEN DE GUARDIAS Y HORAS TRABAJADAS\n`;
-            csvContent += `Companero,Total Guardias (24h),Total Horas Trabajadas\n`;
+            csvContent += `Companero;Total Guardias (24h);Total Horas Trabajadas\n`;
 
             const stats = calcularGuardiasMes(anio, mesNumero);
             CONFIG.empleados.forEach(emp => {
                 const numGuardias = stats[emp.id] || 0;
-                csvContent += `"${emp.nombre} (${emp.iniciales})",${numGuardias},${numGuardias * 24}\n`;
+                csvContent += `${escapeCSV(emp.nombre + ' (' + emp.iniciales + ')')};${numGuardias};${numGuardias * 24}\n`;
             });
 
-            const encodedUri = encodeURI(csvContent);
+            const blob = new Blob(["\uFEFF" + csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
             const link = document.createElement("a");
-            link.setAttribute("href", encodedUri);
+            link.setAttribute("href", url);
             link.setAttribute("download", `Guardias_24h_${mesNombre}_${anio}.csv`);
             document.body.appendChild(link);
             link.click();
             document.body.removeChild(link);
+            URL.revokeObjectURL(url);
         }
 
         // Inicializar App al cargar ventana
@@ -1124,3 +1135,6 @@
     </script>
 </body>
 </html>
+```
+
+¡Listo! Ya tienes el código del `index.html` visible de nuevo en la ventana de la derecha. Puedes guardarlo o copiarlo directamente a tu proyecto de GitHub.
