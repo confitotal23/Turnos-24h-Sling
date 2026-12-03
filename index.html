@@ -301,6 +301,17 @@
             console.error("Error al inicializar Supabase Client", e);
         }
 
+        // Función Helper para Sanitizar HTML y Evitar XSS
+        function escapeHTML(str) {
+            if (!str) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#039;');
+        }
+
         // Configuración Inicial del Equipo (6 Integrantes)
         const CONFIG = {
             fechaReferencia: "2026-11-23", // Fecha base de ciclo sincronizada con Alberto Mambrilla
@@ -351,7 +362,7 @@
             }
         }
 
-        // --- SISTEMA DE LOGIN CON PIN Y SESIÓN ---
+        // --- SISTEMA DE LOGIN CON PIN SEGURO ---
         function actualizarModoPIN() {
             const userVal = document.getElementById('loginUserSelect').value;
             const inputPin = document.getElementById('inputPinAcceso');
@@ -374,7 +385,7 @@
         async function procesarLoginPIN(e) {
             e.preventDefault();
             const userVal = document.getElementById('loginUserSelect').value;
-            const pinIngresado = document.getElementById('inputPinAcceso').value;
+            const pinIngresado = document.getElementById('inputPinAcceso').value.trim();
             const errBox = document.getElementById('errorLoginPIN');
 
             const userId = userVal === 'admin' ? 99 : parseInt(userVal);
@@ -382,9 +393,10 @@
             let validado = false;
             if (supabaseClient) {
                 try {
+                    // Verificación directa en BD sin fallback insecure de PIN hardcodizado
                     const { data, error } = await supabaseClient
                         .from('usuarios')
-                        .select('*')
+                        .select('id')
                         .eq('id', userId)
                         .eq('pin', pinIngresado)
                         .maybeSingle();
@@ -393,13 +405,8 @@
                         validado = true;
                     }
                 } catch (e) {
-                    console.warn("Fallo comprobación Supabase, probando pin local", e);
+                    console.error("Error al comprobar credenciales con Supabase", e);
                 }
-            }
-
-            if (!validado) {
-                if (userVal === 'admin' && pinIngresado === '123456') validado = true;
-                if (userVal !== 'admin' && pinIngresado === '1234') validado = true;
             }
 
             if (validado) {
@@ -408,6 +415,7 @@
                 document.getElementById('pantallaLogin').classList.add('hidden');
                 renderizarApp();
             } else {
+                errBox.innerText = "PIN o credenciales incorrectas.";
                 errBox.classList.remove('hidden');
             }
         }
@@ -419,9 +427,13 @@
         }
 
         function cambiarUsuarioSelector(val) {
-            state.usuarioActualId = val === 'admin' ? 'admin' : parseInt(val);
-            guardarEstado();
-            renderizarApp();
+            // Se exige reloguearse obligatoriamente para cambiar de usuario desde la cabecera
+            const targetSelect = document.getElementById('loginUserSelect');
+            if (targetSelect) {
+                targetSelect.value = val;
+                actualizarModoPIN();
+            }
+            cerrarSesion();
         }
 
         // --- CONEXIÓN Y TIEMPO REAL CON SUPABASE ---
@@ -485,7 +497,6 @@
         let pollingInterval = null;
         function iniciarPollingFallback() {
             if (pollingInterval) return;
-            // Refresca automáticamente cada 10 segundos como respaldo si no hay WebSockets
             pollingInterval = setInterval(() => {
                 cargarDatosSupabase();
             }, 10000);
@@ -574,11 +585,10 @@
 
             const primerDiaMes = new Date(anio, mes, 1);
             let diaSemanaInicio = primerDiaMes.getDay() - 1;
-            if (diaSemanaInicio === -1) diaSemanaInicio = 6; // Ajustar domingo a posición 6
+            if (diaSemanaInicio === -1) diaSemanaInicio = 6;
 
             const totalDias = new Date(anio, mes + 1, 0).getDate();
 
-            // Rellenar espacios vacíos al inicio
             for (let i = 0; i < diaSemanaInicio; i++) {
                 const vacio = document.createElement('div');
                 vacio.className = "h-20 sm:h-24 bg-slate-50/50 rounded-xl border border-dashed border-slate-200";
@@ -615,8 +625,8 @@
 
                 const bodyCard = `
                     <div class="mt-1">
-                        <div class="font-extrabold text-xs sm:text-sm tracking-tight truncate">${emp.iniciales}</div>
-                        <div class="text-[10px] sm:text-xs opacity-80 truncate hidden sm:block">${emp.nombre.split(' ')[0]}</div>
+                        <div class="font-extrabold text-xs sm:text-sm tracking-tight truncate">${escapeHTML(emp.iniciales)}</div>
+                        <div class="text-[10px] sm:text-xs opacity-80 truncate hidden sm:block">${escapeHTML(emp.nombre.split(' ')[0])}</div>
                     </div>
                 `;
 
@@ -661,7 +671,7 @@
                 tr.innerHTML = `
                     <td class="p-2 flex items-center space-x-2">
                         <span class="w-2.5 h-2.5 rounded-full ${emp.color.split(' ')[0]}"></span>
-                        <span>${emp.nombre}</span>
+                        <span>${escapeHTML(emp.nombre)}</span>
                         ${esYo ? '<span class="text-[10px] bg-blue-200 text-blue-800 px-1.5 py-0.5 rounded-md font-bold">Tú</span>' : ''}
                     </td>
                     <td class="p-2 text-center font-bold">${numG}</td>
@@ -701,23 +711,33 @@
                 const item = document.createElement('div');
                 item.className = `p-3 rounded-xl border ${sol.estado === 'pendiente' ? 'bg-amber-50/40 border-amber-200' : 'bg-slate-50 border-slate-200'} space-y-2`;
 
+                // Sanitización estricta de todos los valores concatenados
+                const nombreOrig = escapeHTML(empOrig ? empOrig.nombre : 'Compañero');
+                const nombreDest = escapeHTML(empDest ? empDest.nombre : 'Compañero');
+                const initsOrig = escapeHTML(empOrig ? empOrig.iniciales : 'Origen');
+                const initsDest = escapeHTML(empDest ? empDest.iniciales : 'Destino');
+                const fOrigenEsc = escapeHTML(sol.fechaOrigen);
+                const fDestinoEsc = escapeHTML(sol.fechaDestino);
+                const motivoEsc = escapeHTML(sol.motivo);
+                const solIdEsc = escapeHTML(sol.id);
+
                 item.innerHTML = `
                     <div class="flex justify-between items-center">
                         <div class="font-bold text-slate-800">
-                            ${empOrig ? empOrig.nombre : 'Compañero'} ⇄ ${empDest ? empDest.nombre : 'Compañero'}
+                            ${nombreOrig} ⇄ ${nombreDest}
                         </div>
                         <div>${badgeEstado}</div>
                     </div>
                     <div class="text-slate-600 text-[11px] grid grid-cols-2 gap-1 bg-white p-2 rounded-lg border border-slate-100">
-                        <div>📅 <b>${empOrig ? empOrig.iniciales : 'Origen'}:</b> ${sol.fechaOrigen}</div>
-                        <div>📅 <b>${empDest ? empDest.iniciales : 'Destino'}:</b> ${sol.fechaDestino}</div>
+                        <div>📅 <b>${initsOrig}:</b> ${fOrigenEsc}</div>
+                        <div>📅 <b>${initsDest}:</b> ${fDestinoEsc}</div>
                     </div>
-                    ${sol.motivo ? `<div class="text-[11px] text-slate-500 italic">" ${sol.motivo} "</div>` : ''}
+                    ${sol.motivo ? `<div class="text-[11px] text-slate-500 italic">" ${motivoEsc} "</div>` : ''}
                     
                     ${(esParaMi || (esAdmin && sol.estado === 'pendiente')) ? `
                         <div class="flex space-x-2 pt-1">
-                            <button onclick="responderSolicitud('${sol.id}', false)" class="flex-1 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold transition">Rechazar</button>
-                            <button onclick="responderSolicitud('${sol.id}', true)" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition">Aceptar Permuta</button>
+                            <button onclick="responderSolicitud('${solIdEsc}', false)" class="flex-1 py-1.5 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold transition">Rechazar</button>
+                            <button onclick="responderSolicitud('${solIdEsc}', true)" class="flex-1 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold shadow-sm transition">Aceptar Permuta</button>
                         </div>
                     ` : ''}
                 `;
