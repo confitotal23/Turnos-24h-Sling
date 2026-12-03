@@ -529,7 +529,9 @@
 
         // Renderizado de la Interfaz
         function renderizarApp() {
-            lucide.createIcons();
+            if (window.lucide && typeof window.lucide.createIcons === 'function') {
+                window.lucide.createIcons();
+            }
             actualizarTextoUsuarioHeader();
             renderizarCabeceraMes();
             renderizarCalendario();
@@ -935,15 +937,28 @@
             const sol = state.solicitudReciente;
             if (!sol) return;
 
+            // Función auxiliar para formatear la fecha a DD-MM-YYYY
+            const formatearFechaES = (fechaStr) => {
+                if (!fechaStr) return '';
+                const partes = fechaStr.split('-');
+                if (partes.length === 3) {
+                    return `${partes[2]}-${partes[1]}-${partes[0]}`;
+                }
+                return fechaStr;
+            };
+
             const empOrig = CONFIG.empleados.find(e => e.id === sol.origenId);
             const empDest = CONFIG.empleados.find(e => e.id === sol.destinoId);
+
+            const fOrigenES = formatearFechaES(sol.fechaOrigen);
+            const fDestinoES = formatearFechaES(sol.fechaDestino);
 
             let texto = '';
 
             if (destinatario === 'companero') {
                 texto = `Hola ${empDest ? empDest.nombre : 'compañero'}. He solicitado una permuta de guardia contigo en la App:\n\n` +
-                        `• Mi guardia: ${sol.fechaOrigen}\n` +
-                        `• Tu guardia: ${sol.fechaDestino}\n\n` +
+                        `• Mi guardia: ${fOrigenES}\n` +
+                        `• Tu guardia: ${fDestinoES}\n\n` +
                         `Por favor, entra en la app para confirmar el cambio.`;
 
                 const txtComp = document.getElementById('txtWpCompanero');
@@ -955,8 +970,8 @@
                 }
             } else if (destinatario === 'admin') {
                 texto = `Hola Administrador. Se ha aprobado una permuta de guardia entre compañeros:\n\n` +
-                        `• ${empOrig ? empOrig.nombre : 'Origen'} (${sol.fechaOrigen})\n` +
-                        `• ${empDest ? empDest.nombre : 'Destino'} (${sol.fechaDestino})\n\n` +
+                        `• ${empOrig ? empOrig.nombre : 'Origen'} (${fOrigenES})\n` +
+                        `• ${empDest ? empDest.nombre : 'Destino'} (${fDestinoES})\n\n` +
                         `El cuadrante en la App ya se ha actualizado correctamente.`;
 
                 const txtAdm = document.getElementById('txtWpAdmin');
