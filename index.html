@@ -474,22 +474,33 @@
             if (!supabaseClient) return;
 
             try {
+                // Configurar cliente de Supabase para evitar fallos si WebSockets están bloqueados por CSP/IFrame/Canvas
                 const channel = supabaseClient
-                    .channel('public:guardias_changes')
-                    .on('postgres_changes', { event: '*', schema: 'public', table: 'excepciones' }, () => {
+                    .channel('public:guardias_changes');
+
+                channel.on('postgres_changes', { event: '*', schema: 'public', table: 'excepciones' }, () => {
                         cargarDatosSupabase();
                     })
                     .on('postgres_changes', { event: '*', schema: 'public', table: 'solicitudes' }, () => {
                         cargarDatosSupabase();
-                    })
-                    .subscribe((status, err) => {
-                        if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-                            console.warn("WebSocket Realtime no disponible. Activando sincronización periódica por consulta.");
-                            iniciarPollingFallback();
-                        }
                     });
+
+                // Capturar errores de conexión (ej. SecurityError en Canvas / WebSockets bloqueados)
+                const res = channel.subscribe((status, err) => {
+                    if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || err) {
+                        console.warn("WebSocket Realtime no disponible en este entorno. Activando sincronización periódica (Polling).");
+                        iniciarPollingFallback();
+                    }
+                });
+
+                if (res && typeof res.catch === 'function') {
+                    res.catch(err => {
+                        console.warn("WebSocket interceptado o bloqueado. Usando Polling de respaldo.");
+                        iniciarPollingFallback();
+                    });
+                }
             } catch (e) {
-                console.warn("Error iniciando WebSockets Realtime. Activando sincronización periódica por consulta.", e);
+                console.warn("WebSockets no permitidos en esta ventana/Canvas. Activando sincronización por Polling.");
                 iniciarPollingFallback();
             }
         }
@@ -1135,6 +1146,3 @@
     </script>
 </body>
 </html>
-```
-
-¡Listo! Ya tienes el código del `index.html` visible de nuevo en la ventana de la derecha. Puedes guardarlo o copiarlo directamente a tu proyecto de GitHub.
