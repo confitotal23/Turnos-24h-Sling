@@ -7,8 +7,8 @@ Aplicación web progresiva (**PWA**) diseñada para gestionar y sincronizar en t
 ## 🚀 Características Principales
 
 * **Autenticación Segura por PIN:**
-  * Acceso rápido para los 6 compañeros con **PIN de 4 dígitos** (por defecto `1234`).
-  * Acceso de **Administrador con PIN de 6 dígitos** (por defecto `123456`).
+  * Acceso rápido para los 6 compañeros con **PIN de 4 dígitos** 
+  * Acceso de **Administrador con PIN de 6 dígitos** 
   * Sesión mantenida en el dispositivo para evitar reintroducir el PIN constantemente, con opción de cerrar sesión manualmente.
 
 * **Sincronización en Tiempo Real (Supabase):**
@@ -16,7 +16,7 @@ Aplicación web progresiva (**PWA**) diseñada para gestionar y sincronizar en t
   * Cualquier permuta solicitada o aprobada por un compañero se actualiza **al instante** en las pantallas y móviles de todos los demás integrantes.
 
 * **Calendario Rotativo Continuo (Ciclo de 6 días):**
-  * Cálculo dinámico del cuadrante a partir de la fecha base del **23 de noviembre de 2026** asignada a Alberto Mambrilla.
+  * Cálculo dinámico del cuadrante 
 
 * **Validación Anti-Conflictos (Regla de las 48h Consecutivas):**
   * Verifica si el solicitante realmente tiene asignada la guardia de la fecha seleccionada.
@@ -53,8 +53,8 @@ Aplicación web progresiva (**PWA**) diseñada para gestionar y sincronizar en t
 
 | Usuario | Rol | Tipo de PIN | PIN Por Defecto |
 | :--- | :--- | :--- | :--- |
-| **Compañeros (AM, RA, RD, JA, MH, SD)** | Usuario | 4 dígitos | `1234` |
-| **Administrador** | Admin | 6 dígitos | `123456` |
+| **Compañeros (AM, RA, RD, JA, MH, SD)** | Usuario | 4 dígitos |
+| **Administrador** | Admin | 6 dígitos |
 
 ---
 
