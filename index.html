@@ -122,11 +122,20 @@
                     <i data-lucide="file-spreadsheet" class="w-4 h-4"></i>
                     <span>Excel</span>
                 </button>
-                <button onclick="abrirModalSolicitudCambio()" class="flex-1 sm:flex-initial px-3 py-1.5 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded-lg flex items-center justify-center space-x-1 shadow-sm transition">
-                    <i data-lucide="arrow-left-right" class="w-4 h-4"></i>
-                    <span>Permuta</span>
+                <button onclick="exportarMesAPDF()" class="flex-1 sm:flex-initial px-3 py-1.5 bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold rounded-lg flex items-center justify-center space-x-1 shadow-sm transition">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                    <span>PDF</span>
                 </button>
             </div>
+        </div>
+
+        <!-- Banner de Selección Interactiva de Permuta -->
+        <div id="bannerSeleccionPermuta" class="hidden p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-800 text-xs font-semibold flex items-center justify-between">
+            <div class="flex items-center space-x-2">
+                <span class="w-2.5 h-2.5 bg-blue-600 rounded-full animate-ping"></span>
+                <span id="textoBannerSeleccion">Paso 1: Toca el día de tu guardia en el calendario.</span>
+            </div>
+            <button onclick="cancelarSeleccionPermuta()" class="text-blue-600 hover:text-blue-950 underline font-bold">Cancelar</button>
         </div>
 
         <!-- Calendario Cuadrante (Vista en Rejilla Responsiva) -->
@@ -312,6 +321,16 @@
                 .replace(/'/g, '&#039;');
         }
 
+        // Función auxiliar para convertir YYYY-MM-DD a DD/MM/YYYY
+        function formatearFechaEspanol(fechaStr) {
+            if (!fechaStr) return '';
+            const partes = fechaStr.split('-');
+            if (partes.length === 3) {
+                return `${partes[2]}/${partes[1]}/${partes[0]}`;
+            }
+            return fechaStr;
+        }
+
         // Configuración Inicial del Equipo (6 Integrantes)
         const CONFIG = {
             fechaReferencia: "2026-11-23", // Fecha base de ciclo sincronizada con Alberto Mambrilla
@@ -331,7 +350,12 @@
             usuarioActualId: 1, // Default: Alberto Mambrilla
             excepciones: {},
             solicitudes: [],
-            solicitudReciente: null
+            solicitudReciente: null,
+            permutaSeleccion: {
+                fechaOrigen: null,
+                fechaDestino: null,
+                destinoId: null
+            }
         };
 
         // Cargar Datos de LocalStorage
@@ -611,25 +635,22 @@
             }
 
             const hoyStr = formatearFecha(new Date());
+            const miId = state.usuarioActualId === 'admin' ? 1 : state.usuarioActualId;
 
             for (let d = 1; d <= totalDias; d++) {
                 const fechaIter = new Date(anio, mes, d);
                 const fechaStr = formatearFecha(fechaIter);
                 const emp = obtenerEmpleadoFecha(fechaStr);
                 const esHoy = hoyStr === fechaStr;
-
-                const esMiTurno = state.usuarioActualId !== 'admin' && emp.id === state.usuarioActualId;
+                const esMiTurno = emp.id === miId;
+                const esOrigenSeleccionado = state.permutaSeleccion.fechaOrigen === fechaStr;
 
                 const card = document.createElement('div');
                 card.className = `h-20 sm:h-24 p-1.5 sm:p-2 rounded-xl border flex flex-col justify-between transition cursor-pointer relative overflow-hidden ${
-                    esHoy ? 'ring-2 ring-blue-500 shadow-md' : 'hover:shadow-sm'
+                    esOrigenSeleccionado ? 'ring-4 ring-blue-600 bg-blue-100 shadow-lg scale-95' : esHoy ? 'ring-2 ring-blue-500 shadow-md' : 'hover:shadow-sm'
                 } ${emp.color}`;
 
-                card.onclick = () => {
-                    if (state.usuarioActualId === 'admin') {
-                        abrirModalExcepcion(fechaStr);
-                    }
-                };
+                card.onclick = () => manejarClicFechaCalendario(fechaStr, emp);
 
                 const headerCard = `
                     <div class="flex justify-between items-center">
@@ -652,6 +673,104 @@
                 card.innerHTML = headerCard + bodyCard + footerCard;
                 grid.appendChild(card);
             }
+
+            actualizarBannerSeleccion();
+        }
+
+        // --- SELECCIÓN DIRECTA DE PERMUTA HACIENDO CLIC EN EL CALENDARIO ---
+        function manejarClicFechaCalendario(fechaStr, empAsignado) {
+            if (state.usuarioActualId === 'admin') {
+                abrirModalExcepcion(fechaStr);
+                return;
+            }
+
+            const miId = state.usuarioActualId;
+            const miUsuarioObj = CONFIG.empleados.find(e => e.id === miId);
+
+            // PASO 1: Seleccionar TU guardia propia primero
+            if (!state.permutaSeleccion.fechaOrigen) {
+                if (empAsignado.id !== miId) {
+                    alert(`Debes tocar primero un día en el que tú tengas guardia.\nEl ${formatearFechaEspanol(fechaStr)} pertenece a ${empAsignado.nombre}.`);
+                    return;
+                }
+                state.permutaSeleccion.fechaOrigen = fechaStr;
+                renderizarCalendario();
+                return;
+            }
+
+            // Si vuelve a hacer clic sobre su propia fecha seleccionada, cancela la selección
+            if (state.permutaSeleccion.fechaOrigen === fechaStr) {
+                cancelarSeleccionPermuta();
+                return;
+            }
+
+            // PASO 2: Seleccionar la guardia del compañero
+            if (empAsignado.id === miId) {
+                // Si hace clic en otra guardia suya, cambia el origen a esta nueva fecha
+                state.permutaSeleccion.fechaOrigen = fechaStr;
+                renderizarCalendario();
+                return;
+            }
+
+            // Asignar destino y abrir directamente el cuadro de confirmaciones
+            state.permutaSeleccion.fechaDestino = fechaStr;
+            state.permutaSeleccion.destinoId = empAsignado.id;
+
+            abrirModalSolicitudConFechas(
+                state.permutaSeleccion.fechaOrigen,
+                state.permutaSeleccion.fechaDestino,
+                state.permutaSeleccion.destinoId
+            );
+
+            cancelarSeleccionPermuta();
+        }
+
+        function actualizarBannerSeleccion() {
+            const banner = document.getElementById('bannerSeleccionPermuta');
+            const txt = document.getElementById('textoBannerSeleccion');
+            if (!banner || !txt) return;
+
+            if (state.usuarioActualId === 'admin') {
+                banner.classList.add('hidden');
+                return;
+            }
+
+            if (state.permutaSeleccion.fechaOrigen) {
+                const fES = formatearFechaEspanol(state.permutaSeleccion.fechaOrigen);
+                txt.innerText = `Paso 2: Guardia elegida (${fES}). Toca ahora la guardia de tu compañero en el calendario.`;
+                banner.classList.remove('hidden');
+            } else {
+                banner.classList.add('hidden');
+            }
+        }
+
+        function cancelarSeleccionPermuta() {
+            state.permutaSeleccion.fechaOrigen = null;
+            state.permutaSeleccion.fechaDestino = null;
+            state.permutaSeleccion.destinoId = null;
+            renderizarCalendario();
+        }
+
+        function abrirModalSolicitudConFechas(fOrigen, fDestino, idDestino) {
+            const selectDestino = document.getElementById('empleadoDestino');
+            selectDestino.innerHTML = '';
+
+            CONFIG.empleados.forEach(emp => {
+                if (emp.id !== state.usuarioActualId) {
+                    const opt = document.createElement('option');
+                    opt.value = emp.id;
+                    opt.innerText = emp.nombre;
+                    if (emp.id === idDestino) opt.selected = true;
+                    selectDestino.appendChild(opt);
+                }
+            });
+
+            document.getElementById('fechaSolicitante').value = fOrigen;
+            document.getElementById('fechaDestino').value = fDestino;
+            document.getElementById('motivoSolicitud').value = '';
+
+            validarPermutaEnTiempoReal();
+            document.getElementById('modalSolicitud').classList.remove('hidden');
         }
 
         function calcularGuardiasMes(anio, mes) {
@@ -705,7 +824,26 @@
                 return;
             }
 
-            const copia = [...state.solicitudes].reverse();
+            // Filtrar solicitudes para que solo se muestren las del mes y año que se está viendo en el cuadrante
+            const anioVista = state.fechaActual.getFullYear();
+            const mesVista = state.fechaActual.getMonth();
+
+            const solicitudesDelMes = state.solicitudes.filter(sol => {
+                const [yOrig, mOrig] = sol.fechaOrigen.split('-').map(Number);
+                const [yDest, mDest] = sol.fechaDestino.split('-').map(Number);
+
+                const esMesOrigen = (yOrig === anioVista && (mOrig - 1) === mesVista);
+                const esMesDestino = (yDest === anioVista && (mDest - 1) === mesVista);
+
+                return esMesOrigen || esMesDestino;
+            });
+
+            if (solicitudesDelMes.length === 0) {
+                cont.innerHTML = `<p class="text-slate-400 italic text-center py-4">No hay solicitudes ni cambios en este mes.</p>`;
+                return;
+            }
+
+            const copia = [...solicitudesDelMes].reverse();
 
             copia.forEach(sol => {
                 const empOrig = CONFIG.empleados.find(e => e.id === sol.origenId);
@@ -731,8 +869,8 @@
                 const nombreDest = escapeHTML(empDest ? empDest.nombre : 'Compañero');
                 const initsOrig = escapeHTML(empOrig ? empOrig.iniciales : 'Origen');
                 const initsDest = escapeHTML(empDest ? empDest.iniciales : 'Destino');
-                const fOrigenEsc = escapeHTML(sol.fechaOrigen);
-                const fDestinoEsc = escapeHTML(sol.fechaDestino);
+                const fOrigenEsc = escapeHTML(formatearFechaEspanol(sol.fechaOrigen));
+                const fDestinoEsc = escapeHTML(formatearFechaEspanol(sol.fechaDestino));
                 const motivoEsc = escapeHTML(sol.motivo);
                 const solIdEsc = escapeHTML(sol.id);
 
@@ -830,7 +968,7 @@
             // 1. Validar guardia real del solicitante en la fecha dada
             const empRealSolicitante = obtenerEmpleadoFecha(fSolicitante);
             if (empRealSolicitante.id !== idSolicitante) {
-                msgErr.innerText = `Incompatible: No tienes guardia el ${fSolicitante} (le corresponde a ${empRealSolicitante.nombre}).`;
+                msgErr.innerText = `Incompatible: No tienes guardia el ${formatearFechaEspanol(fSolicitante)} (le corresponde a ${empRealSolicitante.nombre}).`;
                 msgErr.classList.remove('hidden');
                 btn.disabled = true;
                 return false;
@@ -839,7 +977,7 @@
             // 2. Validar guardia real del destinatario en la fecha dada
             const empRealDestino = obtenerEmpleadoFecha(fDestino);
             if (empRealDestino.id !== idDestino) {
-                msgErr.innerText = `Incompatible: ${empDestinoObj.nombre} no tiene guardia el ${fDestino} (le corresponde a ${empRealDestino.nombre}).`;
+                msgErr.innerText = `Incompatible: ${empDestinoObj.nombre} no tiene guardia el ${formatearFechaEspanol(fDestino)} (le corresponde a ${empRealDestino.nombre}).`;
                 msgErr.classList.remove('hidden');
                 btn.disabled = true;
                 return false;
@@ -858,7 +996,7 @@
             const empSolDiaPosterior = (solDiaPosterior === fSolicitante) ? idDestino : obtenerEmpleadoFecha(solDiaPosterior).id;
 
             if (empSolDiaAnterior === idSolicitante || empSolDiaPosterior === idSolicitante) {
-                msgErr.innerText = `Incompatible: ${empSolicitanteObj ? empSolicitanteObj.nombre : 'El solicitante'} no puede hacer la guardia del ${fDestino} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
+                msgErr.innerText = `Incompatible: ${empSolicitanteObj ? empSolicitanteObj.nombre : 'El solicitante'} no puede hacer la guardia del ${formatearFechaEspanol(fDestino)} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
                 msgErr.classList.remove('hidden');
                 btn.disabled = true;
                 return false;
@@ -872,7 +1010,7 @@
             const empDestDiaPosterior = (destDiaPosterior === fDestino) ? idSolicitante : obtenerEmpleadoFecha(destDiaPosterior).id;
 
             if (empDestDiaAnterior === idDestino || empDestDiaPosterior === idDestino) {
-                msgErr.innerText = `Incompatible: ${empDestinoObj.nombre} no puede asumir el ${fSolicitante} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
+                msgErr.innerText = `Incompatible: ${empDestinoObj.nombre} no puede asumir el ${formatearFechaEspanol(fSolicitante)} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
                 msgErr.classList.remove('hidden');
                 btn.disabled = true;
                 return false;
@@ -972,21 +1110,11 @@
             const sol = state.solicitudReciente;
             if (!sol) return;
 
-            // Función auxiliar para formatear la fecha a DD-MM-YYYY
-            const formatearFechaES = (fechaStr) => {
-                if (!fechaStr) return '';
-                const partes = fechaStr.split('-');
-                if (partes.length === 3) {
-                    return `${partes[2]}-${partes[1]}-${partes[0]}`;
-                }
-                return fechaStr;
-            };
-
             const empOrig = CONFIG.empleados.find(e => e.id === sol.origenId);
             const empDest = CONFIG.empleados.find(e => e.id === sol.destinoId);
 
-            const fOrigenES = formatearFechaES(sol.fechaOrigen);
-            const fDestinoES = formatearFechaES(sol.fechaDestino);
+            const fOrigenES = formatearFechaEspanol(sol.fechaOrigen);
+            const fDestinoES = formatearFechaEspanol(sol.fechaDestino);
 
             let texto = '';
 
@@ -1024,7 +1152,7 @@
 
         function abrirModalExcepcion(fechaStr) {
             document.getElementById('fechaExcepcion').value = fechaStr;
-            document.getElementById('subtituloExcepcion').innerText = `Día: ${fechaStr}`;
+            document.getElementById('subtituloExcepcion').innerText = `Día: ${formatearFechaEspanol(fechaStr)}`;
 
             const sel = document.getElementById('selectEmpleadoExcepcion');
             sel.innerHTML = '';
@@ -1104,8 +1232,9 @@
                 const diaSemana = fecha.toLocaleDateString('es-ES', { weekday: 'long' });
                 const exc = state.excepciones[fechaStr];
                 const obs = exc ? (exc.motivo || 'Ajuste / Permuta') : 'Turno Normal';
+                const fechaES = formatearFechaEspanol(fechaStr);
 
-                csvContent += `${escapeCSV(fechaStr)};${escapeCSV(diaSemana)};${escapeCSV(emp.nombre + ' (' + emp.iniciales + ')')};${escapeCSV(obs)}\n`;
+                csvContent += `${escapeCSV(fechaES)};${escapeCSV(diaSemana)};${escapeCSV(emp.nombre + ' (' + emp.iniciales + ')')};${escapeCSV(obs)}\n`;
             }
 
             csvContent += `\nRESUMEN DE GUARDIAS Y HORAS TRABAJADAS\n`;
@@ -1126,6 +1255,95 @@
             link.click();
             document.body.removeChild(link);
             URL.revokeObjectURL(url);
+        }
+
+        function exportarMesAPDF() {
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                alert("La librería PDF aún se está cargando. Inténtalo de nuevo en unos segundos.");
+                return;
+            }
+
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF();
+
+            const anio = state.fechaActual.getFullYear();
+            const mesNumero = state.fechaActual.getMonth();
+            const mesNombre = state.fechaActual.toLocaleDateString('es-ES', { month: 'long' });
+            const tituloMes = `${mesNombre.toUpperCase()} ${anio}`;
+
+            // Encabezado del Documento PDF
+            doc.setFillColor(37, 99, 235); // Blue 600
+            doc.rect(0, 0, 210, 25, 'F');
+            doc.setTextColor(255, 255, 255);
+            doc.setFontSize(16);
+            doc.setFont('helvetica', 'bold');
+            doc.text(`INFORME MENSUAL DE GUARDIAS DE 24H`, 14, 12);
+            doc.setFontSize(11);
+            doc.setFont('helvetica', 'normal');
+            doc.text(`Central Eléctrica - ${tituloMes}`, 14, 19);
+
+            // Tabla 1: Resumen de Horas y Guardias por Integrante
+            doc.setTextColor(30, 41, 59);
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'bold');
+            doc.text(`1. Resumen de Guardias y Horas Trabajadas`, 14, 34);
+
+            const stats = calcularGuardiasMes(anio, mesNumero);
+            const resumenRows = CONFIG.empleados.map(emp => {
+                const numG = stats[emp.id] || 0;
+                return [emp.nombre + ` (${emp.iniciales})`, `${numG} guardias`, `${numG * 24} horas`];
+            });
+
+            doc.autoTable({
+                startY: 38,
+                head: [['Compañero', 'Total Guardias (24h)', 'Total Horas']],
+                body: resumenRows,
+                theme: 'striped',
+                headStyles: { fillStyle: 'F', fillColor: [37, 99, 235], textColor: 255, fontStyle: 'bold' },
+                styles: { fontSize: 9, cellPadding: 3 }
+            });
+
+            // Tabla 2: Cuadrante Detallado Día a Día
+            const nextY = doc.lastAutoTable.finalY + 10;
+            doc.setFontSize(12);
+            doc.setFont('helvetica', 'bold');
+            doc.text(`2. Cuadrante Diario Completo`, 14, nextY);
+
+            const diasEnMes = new Date(anio, mesNumero + 1, 0).getDate();
+            const cuadranteRows = [];
+
+            for (let dia = 1; dia <= diasEnMes; dia++) {
+                const fecha = new Date(anio, mesNumero, dia);
+                const fechaStr = formatearFecha(fecha);
+                const emp = obtenerEmpleadoFecha(fechaStr);
+                const diaSemana = fecha.toLocaleDateString('es-ES', { weekday: 'long' });
+                const exc = state.excepciones[fechaStr];
+                const obs = exc ? (exc.motivo || 'Ajuste / Permuta') : 'Turno Normal';
+
+                // Formatear fecha a DD/MM/YYYY para el informe PDF
+                const fechaFormatES = `${String(dia).padStart(2, '0')}/${String(mesNumero + 1).padStart(2, '0')}/${anio}`;
+                const diaSemanaCap = diaSemana.charAt(0).toUpperCase() + diaSemana.slice(1);
+
+                cuadranteRows.push([fechaFormatES, diaSemanaCap, `${emp.nombre} (${emp.iniciales})`, obs]);
+            }
+
+            doc.autoTable({
+                startY: nextY + 4,
+                head: [['Fecha', 'Día', 'Guardia Asignada', 'Observación']],
+                body: cuadranteRows,
+                theme: 'grid',
+                headStyles: { fillStyle: 'F', fillColor: [51, 65, 85], textColor: 255, fontStyle: 'bold' },
+                styles: { fontSize: 8.5, cellPadding: 2.5 },
+                columnStyles: {
+                    0: { cellWidth: 28 },
+                    1: { cellWidth: 28 },
+                    2: { cellWidth: 65 },
+                    3: { cellWidth: 'auto' }
+                }
+            });
+
+            // Descarga del PDF
+            doc.save(`Guardias_24h_${mesNombre}_${anio}.pdf`);
         }
 
         // Inicializar App al cargar ventana
