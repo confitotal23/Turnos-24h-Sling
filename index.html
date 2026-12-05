@@ -1069,14 +1069,44 @@
             const sol = state.solicitudes.find(s => s.id === idSol);
             if (!sol) return;
 
-            sol.estado = aprobar ? 'aprobado' : 'rechazado';
-
             if (aprobar) {
-                state.excepciones[sol.fechaOrigen] = { empleadoId: sol.destinoId, motivo: 'Permuta aprobada' };
-                state.excepciones[sol.fechaDestino] = { empleadoId: sol.origenId, motivo: 'Permuta aprobada' };
+                // Verificar estrictamente antes de aprobar si el intercambio genera guardias consecutivas para alguno de los dos
+                const idOrig = sol.origenId;
+                const idDest = sol.destinoId;
+
+                // Simular el cambio
+                const prevExcOrig = state.excepciones[sol.fechaOrigen];
+                const prevExcDest = state.excepciones[sol.fechaDestino];
+
+                state.excepciones[sol.fechaOrigen] = { empleadoId: idDest, motivo: 'Permuta aprobada' };
+                state.excepciones[sol.fechaDestino] = { empleadoId: idOrig, motivo: 'Permuta aprobada' };
+
+                // Validar si idOrig o idDest quedan con días consecutivos
+                function tieneConsecutivos(empId, fStr) {
+                    const ant = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, -1)).id;
+                    const pos = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, 1)).id;
+                    return (ant === empId || pos === empId);
+                }
+
+                const conflictoOrig = tieneConsecutivos(idOrig, sol.fechaDestino);
+                const conflictoDest = tieneConsecutivos(idDest, sol.fechaOrigen);
+
+                if (conflictoOrig || conflictoDest) {
+                    // Revertir simulación
+                    if (prevExcOrig) state.excepciones[sol.fechaOrigen] = prevExcOrig;
+                    else delete state.excepciones[sol.fechaOrigen];
+
+                    if (prevExcDest) state.excepciones[sol.fechaDestino] = prevExcDest;
+                    else delete state.excepciones[sol.fechaDestino];
+
+                    alert("No se puede aprobar esta permuta porque generaría guardias de 24h consecutivas (48h o más seguidas) para uno de los integrantes.");
+                    return;
+                }
+
                 state.solicitudReciente = sol;
             }
 
+            sol.estado = aprobar ? 'aprobado' : 'rechazado';
             guardarEstado();
 
             if (supabaseClient) {
@@ -1178,7 +1208,21 @@
             const empId = parseInt(document.getElementById('selectEmpleadoExcepcion').value);
             const nota = document.getElementById('notaExcepcion').value;
 
+            // Comprobar que la excepción manual del Admin no genere días consecutivos
+            const prevExc = state.excepciones[fechaStr];
             state.excepciones[fechaStr] = { empleadoId: empId, motivo: nota || 'Ajuste Manual Admin' };
+
+            const antId = obtenerEmpleadoFecha(obtenerFechaRelativa(fechaStr, -1)).id;
+            const posId = obtenerEmpleadoFecha(obtenerFechaRelativa(fechaStr, 1)).id;
+
+            if (antId === empId || posId === empId) {
+                if (prevExc) state.excepciones[fechaStr] = prevExc;
+                else delete state.excepciones[fechaStr];
+
+                alert(`No se puede asignar esta guardia a ${CONFIG.empleados.find(e => e.id === empId)?.nombre} porque ya tiene guardia el día anterior o posterior (generaría 48h consecutivas).`);
+                return;
+            }
+
             guardarEstado();
 
             if (supabaseClient) {
