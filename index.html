@@ -1074,18 +1074,19 @@
                 const idOrig = sol.origenId;
                 const idDest = sol.destinoId;
 
-                // Simular el cambio
+                // Guardar copia de respaldo previa
                 const prevExcOrig = state.excepciones[sol.fechaOrigen];
                 const prevExcDest = state.excepciones[sol.fechaDestino];
 
+                // Simular la permuta temporalmente en memoria
                 state.excepciones[sol.fechaOrigen] = { empleadoId: idDest, motivo: 'Permuta aprobada' };
                 state.excepciones[sol.fechaDestino] = { empleadoId: idOrig, motivo: 'Permuta aprobada' };
 
-                // Validar si idOrig o idDest quedan con días consecutivos
+                // Función auxiliar auditadora de 48h seguidas
                 function tieneConsecutivos(empId, fStr) {
-                    const ant = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, -1)).id;
-                    const pos = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, 1)).id;
-                    return (ant === empId || pos === empId);
+                    const antId = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, -1)).id;
+                    const posId = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, 1)).id;
+                    return (antId === empId || posId === empId);
                 }
 
                 const conflictoOrig = tieneConsecutivos(idOrig, sol.fechaDestino);
@@ -1099,7 +1100,7 @@
                     if (prevExcDest) state.excepciones[sol.fechaDestino] = prevExcDest;
                     else delete state.excepciones[sol.fechaDestino];
 
-                    alert("No se puede aprobar esta permuta porque generaría guardias de 24h consecutivas (48h o más seguidas) para uno de los integrantes.");
+                    alert("❌ No se puede aprobar esta permuta: Generaría un turno consecutivo de 48h o más para uno de los compañeros.");
                     return;
                 }
 
