@@ -576,6 +576,53 @@
             return formatearFecha(date);
         }
 
+        // --- FUNCIÓN AUDITORA UNIVERSAL DE SEGURIDAD ANTI-48H / TURNO SEGUIDO ---
+        // Simula la rejilla completa tras un cambio y verifica que NADIE quede con turnos seguidos.
+        function simularYValidarPermuta(idSol, fSol, idDest, fDest) {
+            // Generar una vista simulada de las excepciones
+            const simulacionExc = { ...state.excepciones };
+
+            // Aplicar el cambio simulado
+            simulacionExc[fSol] = { empleadoId: idDest, motivo: 'Simulación' };
+            simulacionExc[fDest] = { empleadoId: idSol, motivo: 'Simulación' };
+
+            // Helper para obtener el empleado en la simulación
+            function empSimulado(fStr) {
+                if (simulacionExc[fStr]) {
+                    return simulacionExc[fStr].empleadoId;
+                }
+                const diffDays = diasEntre(CONFIG.fechaReferencia, fStr);
+                let idx = diffDays % 6;
+                if (idx < 0) idx += 6;
+                return CONFIG.empleados[idx].id;
+            }
+
+            // Auditar a idSol (en fDest) y a idDest (en fSol)
+            const solAnt = empSimulado(obtenerFechaRelativa(fDest, -1));
+            const solPos = empSimulado(obtenerFechaRelativa(fDest, 1));
+
+            if (solAnt === idSol || solPos === idSol) {
+                const empObj = CONFIG.empleados.find(e => e.id === idSol);
+                return {
+                    valido: false,
+                    mensaje: `Incompatible: ${empObj ? empObj.nombre : 'El solicitante'} haría 48h seguidas (tiene guardia el día anterior o posterior al ${formatearFechaEspanol(fDest)}).`
+                };
+            }
+
+            const destAnt = empSimulado(obtenerFechaRelativa(fSol, -1));
+            const destPos = empSimulado(obtenerFechaRelativa(fSol, 1));
+
+            if (destAnt === idDest || destPos === idDest) {
+                const empObj = CONFIG.empleados.find(e => e.id === idDest);
+                return {
+                    valido: false,
+                    mensaje: `Incompatible: ${empObj ? empObj.nombre : 'El compañero'} haría 48h seguidas (tiene guardia el día anterior o posterior al ${formatearFechaEspanol(fSol)}).`
+                };
+            }
+
+            return { valido: true, mensaje: '' };
+        }
+
         // Renderizado de la Interfaz
         function renderizarApp() {
             if (window.lucide && typeof window.lucide.createIcons === 'function') {
@@ -965,6 +1012,13 @@
             const empDestinoObj = CONFIG.empleados.find(e => e.id === idDestino);
             const empSolicitanteObj = CONFIG.empleados.find(e => e.id === idSolicitante);
 
+            if (fSolicitante === fDestino) {
+                msgErr.innerText = `Debes seleccionar dos fechas distintas.`;
+                msgErr.classList.remove('hidden');
+                btn.disabled = true;
+                return false;
+            }
+
             // 1. Validar guardia real del solicitante en la fecha dada
             const empRealSolicitante = obtenerEmpleadoFecha(fSolicitante);
             if (empRealSolicitante.id !== idSolicitante) {
@@ -983,34 +1037,10 @@
                 return false;
             }
 
-            // Simulamos el mapa de guardias tras el hipotético cambio para verificar si se producen 48h consecutivas
-            // En el día fDestino pasará a estar idSolicitante
-            // En el día fSolicitante pasará a estar idDestino
-
-            // Verificar solicitante tomando fDestino
-            const solDiaAnterior = obtenerFechaRelativa(fDestino, -1);
-            const solDiaPosterior = obtenerFechaRelativa(fDestino, 1);
-            
-            // Si el día anterior o posterior no es fSolicitante (que es el que entrega), comprobamos quién lo tiene asignado
-            const empSolDiaAnterior = (solDiaAnterior === fSolicitante) ? idDestino : obtenerEmpleadoFecha(solDiaAnterior).id;
-            const empSolDiaPosterior = (solDiaPosterior === fSolicitante) ? idDestino : obtenerEmpleadoFecha(solDiaPosterior).id;
-
-            if (empSolDiaAnterior === idSolicitante || empSolDiaPosterior === idSolicitante) {
-                msgErr.innerText = `Incompatible: ${empSolicitanteObj ? empSolicitanteObj.nombre : 'El solicitante'} no puede hacer la guardia del ${formatearFechaEspanol(fDestino)} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
-                msgErr.classList.remove('hidden');
-                btn.disabled = true;
-                return false;
-            }
-
-            // Verificar destinatario tomando fSolicitante
-            const destDiaAnterior = obtenerFechaRelativa(fSolicitante, -1);
-            const destDiaPosterior = obtenerFechaRelativa(fSolicitante, 1);
-
-            const empDestDiaAnterior = (destDiaAnterior === fDestino) ? idSolicitante : obtenerEmpleadoFecha(destDiaAnterior).id;
-            const empDestDiaPosterior = (destDiaPosterior === fDestino) ? idSolicitante : obtenerEmpleadoFecha(destDiaPosterior).id;
-
-            if (empDestDiaAnterior === idDestino || empDestDiaPosterior === idDestino) {
-                msgErr.innerText = `Incompatible: ${empDestinoObj.nombre} no puede asumir el ${formatearFechaEspanol(fSolicitante)} porque haría 48h consecutivas (tiene guardia el día anterior o posterior).`;
+            // 3. Auditoría en tiempo real con simulación virtual
+            const chequeo = simularYValidarPermuta(idSolicitante, fSolicitante, idDestino, fDestino);
+            if (!chequeo.valido) {
+                msgErr.innerText = chequeo.mensaje;
                 msgErr.classList.remove('hidden');
                 btn.disabled = true;
                 return false;
@@ -1070,37 +1100,10 @@
             if (!sol) return;
 
             if (aprobar) {
-                // Verificar estrictamente antes de aprobar si el intercambio genera guardias consecutivas para alguno de los dos
-                const idOrig = sol.origenId;
-                const idDest = sol.destinoId;
-
-                // Guardar copia de respaldo previa
-                const prevExcOrig = state.excepciones[sol.fechaOrigen];
-                const prevExcDest = state.excepciones[sol.fechaDestino];
-
-                // Simular la permuta temporalmente en memoria
-                state.excepciones[sol.fechaOrigen] = { empleadoId: idDest, motivo: 'Permuta aprobada' };
-                state.excepciones[sol.fechaDestino] = { empleadoId: idOrig, motivo: 'Permuta aprobada' };
-
-                // Función auxiliar auditadora de 48h seguidas
-                function tieneConsecutivos(empId, fStr) {
-                    const antId = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, -1)).id;
-                    const posId = obtenerEmpleadoFecha(obtenerFechaRelativa(fStr, 1)).id;
-                    return (antId === empId || posId === empId);
-                }
-
-                const conflictoOrig = tieneConsecutivos(idOrig, sol.fechaDestino);
-                const conflictoDest = tieneConsecutivos(idDest, sol.fechaOrigen);
-
-                if (conflictoOrig || conflictoDest) {
-                    // Revertir simulación
-                    if (prevExcOrig) state.excepciones[sol.fechaOrigen] = prevExcOrig;
-                    else delete state.excepciones[sol.fechaOrigen];
-
-                    if (prevExcDest) state.excepciones[sol.fechaDestino] = prevExcDest;
-                    else delete state.excepciones[sol.fechaDestino];
-
-                    alert("❌ No se puede aprobar esta permuta: Generaría un turno consecutivo de 48h o más para uno de los compañeros.");
+                // Auditoría preventiva usando el simulador
+                const chequeo = simularYValidarPermuta(sol.origenId, sol.fechaOrigen, sol.destinoId, sol.fechaDestino);
+                if (!chequeo.valido) {
+                    alert(`❌ No se puede aprobar esta permuta:\n${chequeo.mensaje}`);
                     return;
                 }
 
@@ -1209,21 +1212,28 @@
             const empId = parseInt(document.getElementById('selectEmpleadoExcepcion').value);
             const nota = document.getElementById('notaExcepcion').value;
 
-            // Comprobar que la excepción manual del Admin no genere días consecutivos
-            const prevExc = state.excepciones[fechaStr];
-            state.excepciones[fechaStr] = { empleadoId: empId, motivo: nota || 'Ajuste Manual Admin' };
+            // Probar simulación para ajuste del Admin
+            const simulacionExc = { ...state.excepciones };
+            simulacionExc[fechaStr] = { empleadoId: empId, motivo: nota || 'Ajuste Manual Admin' };
 
-            const antId = obtenerEmpleadoFecha(obtenerFechaRelativa(fechaStr, -1)).id;
-            const posId = obtenerEmpleadoFecha(obtenerFechaRelativa(fechaStr, 1)).id;
+            function empSimulado(fStr) {
+                if (simulacionExc[fStr]) return simulacionExc[fStr].empleadoId;
+                const diffDays = diasEntre(CONFIG.fechaReferencia, fStr);
+                let idx = diffDays % 6;
+                if (idx < 0) idx += 6;
+                return CONFIG.empleados[idx].id;
+            }
+
+            const antId = empSimulado(obtenerFechaRelativa(fechaStr, -1));
+            const posId = empSimulado(obtenerFechaRelativa(fechaStr, 1));
 
             if (antId === empId || posId === empId) {
-                if (prevExc) state.excepciones[fechaStr] = prevExc;
-                else delete state.excepciones[fechaStr];
-
-                alert(`No se puede asignar esta guardia a ${CONFIG.empleados.find(e => e.id === empId)?.nombre} porque ya tiene guardia el día anterior o posterior (generaría 48h consecutivas).`);
+                const empObj = CONFIG.empleados.find(e => e.id === empId);
+                alert(`No se puede asignar esta guardia a ${empObj ? empObj.nombre : 'este compañero'} porque ya tiene guardia el día anterior o posterior (generaría 48h consecutivas).`);
                 return;
             }
 
+            state.excepciones[fechaStr] = { empleadoId: empId, motivo: nota || 'Ajuste Manual Admin' };
             guardarEstado();
 
             if (supabaseClient) {
