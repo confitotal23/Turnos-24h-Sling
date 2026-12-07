@@ -682,27 +682,38 @@
             }
 
             const hoyStr = formatearFecha(new Date());
-            const miId = state.usuarioActualId === 'admin' ? 1 : state.usuarioActualId;
+            // Si es administrador, no hay "mi guardia" (es null para no resaltar ningún usuario)
+            const miId = state.usuarioActualId === 'admin' ? null : state.usuarioActualId;
 
             for (let d = 1; d <= totalDias; d++) {
                 const fechaIter = new Date(anio, mes, d);
                 const fechaStr = formatearFecha(fechaIter);
                 const emp = obtenerEmpleadoFecha(fechaStr);
                 const esHoy = hoyStr === fechaStr;
-                const esMiTurno = emp.id === miId;
+                const esMiTurno = miId !== null && emp.id === miId;
                 const esOrigenSeleccionado = state.permutaSeleccion.fechaOrigen === fechaStr;
 
+                // Diferenciación clara de estilos:
+                // - Selección activa: borde púrpura fosforito con sombra gruesa y fondo diferenciado
+                // - Día de Hoy: Borde dorado/ámbar con fondo resaltado
+                const claseSeleccion = esOrigenSeleccionado 
+                    ? 'ring-4 ring-purple-600 bg-purple-100 shadow-xl scale-95 z-10' 
+                    : esHoy 
+                    ? 'ring-2 ring-amber-500 bg-amber-50/40 shadow-md' 
+                    : 'hover:shadow-sm';
+
                 const card = document.createElement('div');
-                card.className = `h-20 sm:h-24 p-1.5 sm:p-2 rounded-xl border flex flex-col justify-between transition cursor-pointer relative overflow-hidden ${
-                    esOrigenSeleccionado ? 'ring-4 ring-blue-600 bg-blue-100 shadow-lg scale-95' : esHoy ? 'ring-2 ring-blue-500 shadow-md' : 'hover:shadow-sm'
-                } ${emp.color}`;
+                card.className = `h-20 sm:h-24 p-1.5 sm:p-2 rounded-xl border flex flex-col justify-between transition cursor-pointer relative overflow-hidden ${claseSeleccion} ${emp.color}`;
 
                 card.onclick = () => manejarClicFechaCalendario(fechaStr, emp);
 
                 const headerCard = `
                     <div class="flex justify-between items-center">
-                        <span class="font-bold text-xs sm:text-sm ${esHoy ? 'bg-blue-600 text-white px-1.5 py-0.5 rounded-md' : ''}">${d}</span>
-                        ${state.excepciones[fechaStr] ? '<span class="w-2 h-2 bg-purple-600 rounded-full" title="Ajuste manual"></span>' : ''}
+                        <span class="font-bold text-xs sm:text-sm ${esHoy ? 'bg-amber-500 text-white px-1.5 py-0.5 rounded-md shadow-xs' : ''}">${d}</span>
+                        <div class="flex items-center space-x-1">
+                            ${esHoy ? '<span class="text-[9px] font-black uppercase text-amber-700 bg-amber-200/80 px-1 rounded">Hoy</span>' : ''}
+                            ${state.excepciones[fechaStr] ? '<span class="w-2 h-2 bg-purple-600 rounded-full" title="Ajuste manual"></span>' : ''}
+                        </div>
                     </div>
                 `;
 
